@@ -4,8 +4,9 @@
 
 #include "slic3r/Utils/FlashforgeLan.hpp"
 
-using namespace Slic3r;
+// Not all of Slic3r, whose own Model would clash.
 using namespace Slic3r::FlashforgeLan;
+using Slic3r::FlashforgeMaterialSlot;
 using json = nlohmann::json;
 
 namespace {
