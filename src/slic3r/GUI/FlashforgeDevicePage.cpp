@@ -653,7 +653,7 @@ void FlashforgeDevicePage::rebuild_controls()
             control(make(*printer));
     };
     // A row: name, live value, input and a button applying the input.
-    auto add_input = [this, gap](wxFlexGridSizer* grid, const wxString& name, std::function<wxString()> value, int max,
+    auto add_input = [this](wxFlexGridSizer* grid, const wxString& name, std::function<wxString()> value, int max,
                                  std::function<void(int)> apply) {
         grid->Add(new Label(m_controls, name), 0, wxALIGN_CENTER_VERTICAL);
         auto* live = new Label(m_controls, "");
@@ -676,7 +676,7 @@ void FlashforgeDevicePage::rebuild_controls()
         grid->Add(make_button(m_controls, _L("Set"), commit), 0, wxALIGN_CENTER_VERTICAL);
         m_updaters.push_back([live, value] { live->SetLabel(value()); });
     };
-    auto new_grid = [this, gap] { return new wxFlexGridSizer(4, gap, 2 * gap); };
+    auto new_grid = [gap] { return new wxFlexGridSizer(4, gap, 2 * gap); };
     auto add_group = [&](const wxString& title, wxSizer* content) {
         auto* group = make_group(m_controls, title);
         group->Add(content, 0, wxALL, gap);
