@@ -16,6 +16,7 @@
 #include <wx/wrapsizer.h>
 #include <wx/wupdlock.h>
 
+#include "GUI.hpp"
 #include "GUI_App.hpp"
 #include "GUI_Utils.hpp"
 #include "I18N.hpp"
