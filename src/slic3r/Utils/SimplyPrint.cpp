@@ -354,7 +354,7 @@ bool SimplyPrint::do_temp_upload(const boost::filesystem::path& file_path,
                 // first and queue the import page after it.
                 GUI::wxGetApp().CallAfter([url = wxString::FromUTF8(url)] {
                     const auto mainframe = GUI::wxGetApp().mainframe;
-                    mainframe->select_tab(TAB_ID_MONITOR);
+                    mainframe->select_tab(TAB_ID_DEVICE);
                     mainframe->load_printer_url(url);
                 });
             }

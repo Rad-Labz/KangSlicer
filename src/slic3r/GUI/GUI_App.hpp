@@ -425,6 +425,9 @@ public:
     // Install the selected preset's agent if it is registered but not live, e.g. when its plugin
     // finishes loading after the startup preset was applied. Otherwise leave the live agent alone.
     void switch_printer_agent_if_pending();
+    // While held, Bambu's agent is live whatever the preset is, so the Bambu Lab tab can reach its
+    // printers. Releasing it restores the preset's agent.
+    void hold_bambu_agent(bool hold);
 
     std::string resolve_printer_agent_id(const std::string& stored_id) const;
     // ORCA TODO: in the future, bbl presets should specify "bbl" printer agent id
@@ -907,6 +910,8 @@ private:
 
     // Dynamic printer agent selection - internal helpers for switch_printer_agent
     // and the plugin load/unload callbacks (init_plugin_gui_wiring).
+    std::string wanted_printer_agent_id() const;
+    bool        m_hold_bambu_agent{false};
     void refresh_printer_agent_dropdown();
     void set_live_printer_agent(std::shared_ptr<IPrinterAgent> agent); // null clears the selection
 

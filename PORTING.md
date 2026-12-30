@@ -1,0 +1,60 @@
+# Porting status
+
+Base: OrcaSlicer v2.5.5, branch `unified/main` in `src/`.
+Sources: Bambu Studio `bbl/v02.09.02.65`, Orca-Flashforge `flashforge/release_0817` (1.7.15).
+Features are ported one by one; the histories are too far apart to merge.
+
+"Missing" below means the setting's name does not occur in Orca's `PrintConfig.cpp`. Some may exist
+under another name. Check before porting.
+
+## Written, waiting for build and tests
+
+- Separate FlashForge and Bambu Lab tabs; "Device (Web)" for other brands
+- Bambu Lab tab brings up Bambu's agent whichever preset is selected
+- FlashForge LAN page: `Utils/FlashforgeLan.*`, `GUI/FlashforgeDevicePage.*`, tests in `test_flashforge_lan.cpp`
+
+Not tested on a printer. The protocol comes from community documentation
+(`Parallel-7/flashforge-api-docs`); the value range of the AD5X fans (0-255) has a single source.
+
+## Already in Orca
+
+- FlashForge machine profiles, LAN discovery and upload
+- Colour import of GLB, GLTF and FBX; a mixed-filament feature of Orca's own
+
+## Bambu P3C and H3C
+
+327 profiles, plus two filament templates and three `@base` parents. Needed first:
+
+- G-code placeholders `fins_extrude_safe_temp` and `initial_no_support_nozzle_id`. Slicing fails without them.
+- Extruder variant `Direct Drive TPU285`
+- Assets: covers and `bbl-3dp-H3C.stl`; device files for model ids N10 (H3C) and N11 (P3C)
+- Settings the profiles use and Orca lacks: height slowdown, prime tower speeds and side scrape,
+  optional fan by layer, `pre_start_fan_time`, vertical shell speed, short travel acceleration
+
+Do not ship these profiles while start G-code depends on anything Orca cannot evaluate.
+
+## Bambu slicing features missing in Orca
+
+- Slow down by height
+- Circle contour-hole compensation
+- Conformal infill, lattice angles, skin and skeleton infill patterns
+- Prime tower: speeds, ironing, side scrape
+- Cooling: optional fan by layer, pre-start fan time, idle travel cooling, transition distance
+- Vertical shell speed, floating vertical shell detection
+- Sub-top surface pattern, monotonic travel into the wall
+- Periodic modifier, cross-part colour penetration, order-independent overlap carving
+- Per-filament scarf seam settings, seam placement away from overhangs
+- Support ironing options
+
+## Bambu device features missing in Orca
+
+- Filament dryer, air purifier, auto-refill manager
+
+## FlashForge slicing features missing in Orca
+
+- Mixed filament: height cadence, Local-Z dithering, pointillism, component bias
+- Infill filament override with base layers
+
+## FlashForge device features not in the new page
+
+- Job thumbnail, time-lapse, several printers at once, cloud functions (closed `FlashNetwork` library)

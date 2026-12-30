@@ -44,10 +44,14 @@
 #endif
 #define TAB_ID_PREPARE       "prepare"
 #define TAB_ID_PREVIEW       "preview"
+// The FlashForge and Bambu Lab device tabs are always in the bar, each with its own printers,
+// whichever printer preset is selected.
+#define TAB_ID_FLASHFORGE    "flashforge"
 #define TAB_ID_MONITOR       "monitor"
-// Printer-agents mode shows the legacy web page alongside the native Device tab, so it needs an
-// id of its own: sharing TAB_ID_MONITOR makes every name lookup resolve to whichever of the two
-// comes first, which silently defeats PluginPages' selection round-trip across a tab relayout.
+// Not a page: select_tab() resolves it to the device tab of the selected printer preset. Safe to
+// request from a worker thread, which must not read the preset itself.
+#define TAB_ID_DEVICE        "device"
+// Web interface of any other printer.
 #define TAB_ID_MONITOR_WEB   "monitor_web"
 #define TAB_ID_MULTI_DEVICE  "multi_device"
 #define TAB_ID_PROJECT       "project"
@@ -80,6 +84,7 @@ class MultiMachinePage;
 class ProjectPanel;
 class CalibrationPanel;
 class PrinterWebView;
+class FlashforgeDevicePage;
 class FilamentGroupPopup;
 class PA_Calibration_Dlg;
 class FlowRateCalibrationDialog;
@@ -494,6 +499,11 @@ public:
 
     //SoftFever
     void show_device(bool should_use_native);
+    // Id of the device tab that shows the selected printer preset's printer.
+    wxString device_tab_id() const;
+    // True when TAB_ID_MONITOR is the Bambu Lab tab. With printer agents enabled and a preset of
+    // another brand it is the generic native device page of that preset's agent instead.
+    bool monitor_tab_is_bambu() const;
     void fit_tab_labels(); // ORCA
     // True while either of the two tabs backed by m_plater is selected.
     bool is_prepare_or_preview_tab() const;
@@ -525,6 +535,7 @@ public:
     void set_undo_redo_enabled(bool undo, bool redo);
     //BBS: GUI refactor
     LazyPage<MonitorPanel>* m_monitor_page{ nullptr };
+    LazyPage<FlashforgeDevicePage>* m_flashforge_page{ nullptr };
 
     //AuxiliaryPanel*       m_auxiliary{ nullptr };
     LazyPage<MultiMachinePage>* m_multi_machine_page{ nullptr };

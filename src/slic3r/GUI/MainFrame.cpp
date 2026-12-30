@@ -22,6 +22,7 @@
 #include "slic3r/GUI/LazyPage.hpp"
 #include "slic3r/GUI/Monitor.hpp"
 #include "slic3r/GUI/PrinterWebView.hpp"
+#include "slic3r/GUI/FlashforgeDevicePage.hpp"
 #include "slic3r/GUI/MultiMachinePage.hpp"
 #include "slic3r/GUI/CalibrationPanel.hpp"
 #include "slic3r/GUI/ReleaseNote.hpp"
@@ -865,8 +866,7 @@ bool MainFrame::handle_global_shortcut(const KeyChord& chord)
     case Shortcut::GoToPrepare: m_tabpanel->SelectPageByName(TAB_ID_PREPARE); break;
     case Shortcut::GoToPreview: m_tabpanel->SelectPageByName(TAB_ID_PREVIEW); break;
     case Shortcut::GoToDevice:
-        if (!m_tabpanel->SelectPageByName(TAB_ID_MONITOR))
-            m_tabpanel->SelectPageByName(TAB_ID_MONITOR_WEB);
+        m_tabpanel->SelectPageByName(device_tab_id());
         break;
     case Shortcut::GoToMultiDevice: m_tabpanel->SelectPageByName(TAB_ID_MULTI_DEVICE); break;
     case Shortcut::GoToProject:     m_tabpanel->SelectPageByName(TAB_ID_PROJECT); break;
@@ -1525,6 +1525,8 @@ void MainFrame::init_tabpanel() {
         wxWindow* panel = m_tabpanel->GetCurrentPage();
         //wxString page_text = m_tabpanel->GetPageText(sel);
         m_last_selected_tab = m_tabpanel->GetSelectedPageName();
+        // The Bambu Lab tab needs Bambu's agent even when the preset is another brand's.
+        wxGetApp().hold_bambu_agent(m_last_selected_tab == TAB_ID_MONITOR && monitor_tab_is_bambu());
         if (panel == m_plater) {
             if (m_last_selected_tab == TAB_ID_PREPARE) {
                 wxPostEvent(m_plater, SimpleEvent(EVT_GLVIEWTOOLBAR_3D));
@@ -1610,9 +1612,13 @@ void MainFrame::init_tabpanel() {
     create_preset_tabs();
 
         //BBS add pages
+    m_flashforge_page = new LazyPage<FlashforgeDevicePage>(m_tabpanel, TAB_ID_FLASHFORGE, 25);
+    m_lazy_pages.push_back(m_flashforge_page);
+    m_tabpanel->AddPage(TAB_ID_FLASHFORGE, m_flashforge_page, "FlashForge", "tab_monitor_active");
+
     m_monitor_page = new LazyPage<MonitorPanel>(m_tabpanel, TAB_ID_MONITOR, 20);
     m_lazy_pages.push_back(m_monitor_page);
-    m_tabpanel->AddPage(TAB_ID_MONITOR, m_monitor_page, _L("Device"), "tab_monitor_active");
+    m_tabpanel->AddPage(TAB_ID_MONITOR, m_monitor_page, "Bambu Lab", "tab_monitor_active");
 
     m_printer_view_page = new LazyPage<PrinterWebView>(m_tabpanel, TAB_ID_MONITOR_WEB, 50, [this](wxWindow* parent) {
         auto* view = new PrinterWebView(parent);
@@ -1664,129 +1670,83 @@ void MainFrame::init_tabpanel() {
     }
 }
 
+static bool preset_uses_flashforge_tab()
+{
+    const PresetBundle* bundle = wxGetApp().preset_bundle;
+    if (bundle == nullptr)
+        return false;
+    const DynamicPrintConfig& cfg = bundle->printers.get_edited_preset().config;
+    const auto* host_type = cfg.option<ConfigOptionEnum<PrintHostType>>("host_type");
+    if (host_type != nullptr && host_type->value == htFlashforge)
+        return true;
+    // Some FlashForge profiles default to another host type for printers running a web interface
+    // (Klipper mods). Without a host there is no such interface, so it is a stock printer.
+    auto text = [&cfg](const char* key) {
+        const auto* opt = cfg.option<ConfigOptionString>(key);
+        return opt == nullptr ? std::string() : opt->value;
+    };
+    return boost::algorithm::icontains(text("printer_model"), "flashforge") && text("print_host").empty() &&
+           text("print_host_webui").empty();
+}
+
+bool MainFrame::monitor_tab_is_bambu() const
+{
+    PresetBundle* bundle = wxGetApp().preset_bundle;
+    return !wxGetApp().app_config->get_bool("use_printer_agents") || bundle == nullptr || bundle->is_bbl_vendor() ||
+           preset_uses_flashforge_tab();
+}
+
+wxString MainFrame::device_tab_id() const
+{
+    PresetBundle* bundle = wxGetApp().preset_bundle;
+    if (preset_uses_flashforge_tab())
+        return TAB_ID_FLASHFORGE;
+    if ((bundle != nullptr && bundle->use_bbl_device_tab()) || wxGetApp().app_config->get_bool("use_printer_agents"))
+        return TAB_ID_MONITOR;
+    return TAB_ID_MONITOR_WEB;
+}
+
 // SoftFever
-void MainFrame::show_device(bool should_use_native) {
-    auto idx = -1;
+void MainFrame::show_device(bool should_use_native)
+{
+    PresetBundle* bundle = wxGetApp().preset_bundle;
+    // Printers with a native device tab have nothing to put in the web one.
+    const bool want_web = bundle != nullptr && !bundle->use_bbl_device_tab() && !preset_uses_flashforge_tab();
 
-    const bool use_printer_agents = wxGetApp().app_config->get_bool("use_printer_agents");
-
-    // The web Device page is the extra tab printer-agents mode shows alongside the native one.
-    // Printers that drive the native Bambu device tab have nothing to put in it, so they don't
-    // get it — otherwise a Bambu user sees two Device tabs, one of them permanently empty.
-    const bool want_web_device_tab = use_printer_agents && wxGetApp().preset_bundle != nullptr &&
-                                     !wxGetApp().preset_bundle->use_bbl_device_tab();
-
-    // Remove the extra page before switching to any layout that shouldn't have it.
-    if (!want_web_device_tab) {
-        if ((idx = m_tabpanel->FindPageByName(TAB_ID_MONITOR_WEB)) != wxNOT_FOUND) {
-            m_printer_view_page->Show(false);
+    bool changed = false;
+    auto place = [this, &changed](wxPanel* page, const char* id, const wxString& label, const std::string& icon, bool wanted,
+                                  std::initializer_list<const char*> after) {
+        const int idx = m_tabpanel->FindPage(page);
+        if (wanted && idx == wxNOT_FOUND) {
+            page->Show(false);
+            m_tabpanel->InsertPage(m_tabpanel->PositionAfter(after), id, page, label, icon);
+            changed = true;
+        } else if (!wanted && idx != wxNOT_FOUND) {
+            page->Show(false);
             m_tabpanel->RemovePage(idx);
+            changed = true;
+        } else if (wanted && m_tabpanel->GetPageLabel(idx) != label) {
+            m_tabpanel->SetPageText(idx, label);
         }
-    }
+    };
 
-    if (use_printer_agents) {
-        if (!m_monitor_page->in_book()) {
-            if ((idx = m_tabpanel->FindPage(m_printer_view_page)) != wxNOT_FOUND) {
-                m_printer_view_page->Show(false);
-                m_tabpanel->RemovePage(idx);
-            }
-            m_monitor_page->Show(false);
-            m_tabpanel->InsertPage(m_tabpanel->PositionAfter({TAB_ID_PREVIEW}), TAB_ID_MONITOR, m_monitor_page,
-                                   _L("Device"), "tab_monitor_active");
-        }
-
-        if (wxGetApp().is_enable_multi_machine()) {
-            // TODO: change the bitmap
-            if (!m_multi_machine_page->in_book()) {
-                m_multi_machine_page->Show(false);
-                // Past the web Device tab when it is already there, so enabling multi-machine
-                // later can't wedge this page between the two Device tabs.
-                m_tabpanel->InsertPage(m_tabpanel->PositionAfter({TAB_ID_MONITOR_WEB, TAB_ID_MONITOR}),
-                                       TAB_ID_MULTI_DEVICE, m_multi_machine_page, _L("Multi-device"), "tab_multi_active");
-            }
-        }
-        if (!m_calibration_page->in_book()) {
-            m_calibration_page->Show(false);
-            m_tabpanel->InsertPage(m_tabpanel->PositionAfter({TAB_ID_PROJECT}), TAB_ID_CALIBRATION, m_calibration_page,
-                                   _L("Calibration"), "tab_calibration_active");
-        }
-
-        if (want_web_device_tab) {
-            if ((idx = m_tabpanel->FindPage(m_printer_view_page)) == wxNOT_FOUND) {
-                m_printer_view_page->Show(false);
-                // Immediately right of the native Device tab, not at the end of the tab bar.
-                m_tabpanel->InsertPage(m_tabpanel->PositionAfter({TAB_ID_MONITOR}), TAB_ID_MONITOR_WEB,
-                                       m_printer_view_page, _L("Device (Web)"), "tab_monitor_active");
-            } else {
-                m_tabpanel->SetPageText(idx, _L("Device (Web)"));
-            }
-        }
+    place(m_flashforge_page, TAB_ID_FLASHFORGE, "FlashForge", "tab_monitor_active", true, {TAB_ID_PREVIEW});
+    place(m_monitor_page, TAB_ID_MONITOR, monitor_tab_is_bambu() ? wxString("Bambu Lab") : _L("Device"), "tab_monitor_active", true,
+          {TAB_ID_FLASHFORGE});
+    place(m_printer_view_page, TAB_ID_MONITOR_WEB, _L("Device (Web)"), "tab_monitor_active", want_web, {TAB_ID_MONITOR});
+    // Both drive Bambu printers, or a printer agent's. The page of a removed tab never builds its panel.
+    place(m_multi_machine_page, TAB_ID_MULTI_DEVICE, _L("Multi-device"), "tab_multi_active",
+          should_use_native && wxGetApp().is_enable_multi_machine(), {TAB_ID_MONITOR_WEB, TAB_ID_MONITOR});
+    place(m_calibration_page, TAB_ID_CALIBRATION, _L("Calibration"), "tab_calibration_active", should_use_native, {TAB_ID_PROJECT});
 
 #ifdef _MSW_DARK_MODE
+    if (changed)
         wxGetApp().UpdateDarkUIWin(this);
 #endif // _MSW_DARK_MODE
 
-        fit_tab_labels(); // ORCA on printer change
-        m_plugin_pages.relayout(); // re-sync plugin tabs against the native tabs just mutated above
-        if (m_prebuild_started)
-            m_idle.start();
-        return;
-    }
-
-    if (should_use_native) {
-        if (m_monitor_page->in_book()) {
-            fit_tab_labels(); // ORCA on printer change - same button layout
-            return;
-        }
-        // Remove printer view
-        if ((idx = m_tabpanel->FindPage(m_printer_view_page)) != wxNOT_FOUND) {
-            m_printer_view_page->Show(false);
-            m_tabpanel->RemovePage(idx);
-        }
-
-        // Insert monitor page
-        m_monitor_page->Show(false);
-        m_tabpanel->InsertPage(m_tabpanel->PositionAfter({TAB_ID_PREVIEW}), TAB_ID_MONITOR, m_monitor_page,
-                               _L("Device"), "tab_monitor_active");
-
-        if (wxGetApp().is_enable_multi_machine()) {
-            // TODO: change the bitmap
-            m_multi_machine_page->Show(false);
-            m_tabpanel->InsertPage(m_tabpanel->PositionAfter({TAB_ID_MONITOR}), TAB_ID_MULTI_DEVICE, m_multi_machine_page,
-                                   _L("Multi-device"), "tab_multi_active");
-        }
-        m_calibration_page->Show(false);
-        // Last of the built-in tabs, but plugin tabs already sit past it — anchor rather than
-        // append, so its position doesn't depend on the relayout() below running afterwards.
-        m_tabpanel->InsertPage(m_tabpanel->PositionAfter({TAB_ID_PROJECT}), TAB_ID_CALIBRATION, m_calibration_page,
-                               _L("Calibration"), "tab_calibration_active");
-
-#ifdef _MSW_DARK_MODE
-        wxGetApp().UpdateDarkUIWin(this);
-#endif // _MSW_DARK_MODE
-
-    } else {
-        if (m_printer_view_page->in_book()) {
-            fit_tab_labels(); // ORCA on printer change - same button layout
-            return;
-        }
-        if ((idx = m_tabpanel->FindPage(m_calibration_page)) != wxNOT_FOUND) {
-            m_calibration_page->Show(false);
-            m_tabpanel->RemovePage(idx);
-        }
-        if ((idx = m_tabpanel->FindPage(m_multi_machine_page)) != wxNOT_FOUND) {
-            m_multi_machine_page->Show(false);
-            m_tabpanel->RemovePage(idx);
-        }
-        if ((idx = m_tabpanel->FindPage(m_monitor_page)) != wxNOT_FOUND) {
-            m_monitor_page->Show(false);
-            m_tabpanel->RemovePage(idx);
-        }
-        m_printer_view_page->Show(false);
-        m_tabpanel->InsertPage(m_tabpanel->PositionAfter({TAB_ID_PREVIEW}), TAB_ID_MONITOR, m_printer_view_page,
-                               _L("Device"), "tab_monitor_active");
-    }
     fit_tab_labels(); // ORCA on printer change
+    if (!changed)
+        return;
     m_plugin_pages.relayout(); // re-sync plugin tabs against the native tabs just mutated above
     if (m_prebuild_started)
         m_idle.start();
@@ -4366,7 +4326,7 @@ void MainFrame::select_tab(const wxString& id/* = wxString()*/)
         // when id is empty, it means we should show the last selected tab
         //BBS GUI refactor: remove unused layout new/dlg
         //size_t new_selection = tab == (size_t)(-1) ? m_last_selected_tab : (m_layout == ESettingsLayout::Dlg && tab != 0) ? tab - 1 : tab;
-        wxString new_selection = id.empty() ? m_last_selected_tab : id;
+        wxString new_selection = id.empty() ? m_last_selected_tab : id == TAB_ID_DEVICE ? device_tab_id() : id;
 
         if (m_tabpanel->GetSelectedPageName() != new_selection)
             m_tabpanel->SelectPageByName(new_selection);
@@ -4685,7 +4645,7 @@ void MainFrame::load_printer_url()
     }
 }
 
-bool MainFrame::is_printer_view() const { return m_tabpanel->GetSelectedPageName() == TAB_ID_MONITOR; }
+bool MainFrame::is_printer_view() const { return m_tabpanel->GetSelectedPageName() == TAB_ID_MONITOR_WEB; }
 
 
 void MainFrame::refresh_plugin_tips()

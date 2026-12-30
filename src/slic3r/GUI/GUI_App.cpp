@@ -4366,6 +4366,22 @@ std::string GUI_App::canonical_printer_agent_id(const std::string& picked_id)
     return picked_id == resolve_printer_agent_id("") ? std::string() : picked_id;
 }
 
+std::string GUI_App::wanted_printer_agent_id() const
+{
+    if (m_hold_bambu_agent)
+        return BBL_PRINTER_AGENT_ID;
+    return resolve_printer_agent_id(preset_bundle->printers.get_edited_preset().config.opt_string("printer_agent"));
+}
+
+void GUI_App::hold_bambu_agent(bool hold)
+{
+    if (m_hold_bambu_agent == hold)
+        return;
+    m_hold_bambu_agent = hold;
+    if (preset_bundle)
+        switch_printer_agent_if_pending();
+}
+
 void GUI_App::switch_printer_agent()
 {
     if (!m_agent) {
@@ -4380,7 +4396,7 @@ void GUI_App::switch_printer_agent()
         return;
 
     const DynamicPrintConfig& config = preset_bundle->printers.get_edited_preset().config;
-    const std::string effective_agent_id = resolve_printer_agent_id(config.opt_string("printer_agent"));
+    const std::string effective_agent_id = wanted_printer_agent_id();
 
     // Check if agent is registered
     const PrinterAgentInfo* agent_info_ptr = NetworkAgentFactory::get_printer_agent_info(effective_agent_id);
@@ -4451,7 +4467,7 @@ void GUI_App::switch_printer_agent_if_pending()
     if (!m_agent || !preset_bundle)
         return;
 
-    const std::string wanted_agent_id = resolve_printer_agent_id(preset_bundle->printers.get_edited_preset().config.opt_string("printer_agent"));
+    const std::string wanted_agent_id = wanted_printer_agent_id();
     const auto        live_agent      = m_agent->get_printer_agent();
     if (live_agent && live_agent->get_agent_info().id == wanted_agent_id)
         return;

@@ -13940,13 +13940,9 @@ void Plater::priv::on_tab_selection_changing(wxBookCtrlEvent& e)
     sidebar_layout.show = new_name == TAB_ID_PREPARE || new_name == TAB_ID_PREVIEW;
     update_sidebar();
     int old_sel = e.GetOldSelection();
-    const bool use_printer_agents = wxGetApp().app_config->get_bool("use_printer_agents");
-    const bool use_native_device_tab = wxGetApp().preset_bundle &&
-        (wxGetApp().preset_bundle->use_bbl_device_tab() || use_printer_agents);
-    if (use_native_device_tab && new_name == TAB_ID_MONITOR) {
-        // BBL network module is only required for BBL-vendor printers.
-        // Non-BBL Python plugins (e.g. moonraker) drive the Device tab without it.
-        if (!use_printer_agents && wxGetApp().preset_bundle->is_bbl_vendor() && !Slic3r::NetworkAgent::is_network_module_loaded()) {
+    if (new_name == TAB_ID_MONITOR) {
+        // Bambu printers need the network plug-in. Other agents drive this tab without it.
+        if (!wxGetApp().app_config->get_bool("use_printer_agents") && !Slic3r::NetworkAgent::is_network_module_loaded()) {
             e.Veto();
             BOOST_LOG_TRIVIAL(info) << boost::format("skipped tab switch from %1% to %2%, lack of network plugins") % old_sel % new_sel;
             if (q) {
@@ -13954,23 +13950,13 @@ void Plater::priv::on_tab_selection_changing(wxBookCtrlEvent& e)
                 wxQueueEvent(q, evt);
             }
         }
-    } else {
-        // Pointer test, not a name lookup: in printer-agents mode this page is TAB_ID_MONITOR_WEB
-        // while the native Device tab holds TAB_ID_MONITOR, and in legacy-web mode it holds
-        // TAB_ID_MONITOR itself.
-        const bool selecting_web_device_tab = main_frame->m_printer_view_page &&
-            main_frame->m_tabpanel->GetPage(new_sel) == main_frame->m_printer_view_page;
-        if (selecting_web_device_tab) {
-            // Use the selected discovered machine when the preset has no host.
-            main_frame->load_printer_url();
-        } else if (new_name == TAB_ID_MONITOR && wxGetApp().preset_bundle != nullptr) {
-            auto     cfg = wxGetApp().preset_bundle->printers.get_edited_preset().config;
-            wxString url = from_u8(PrintHost::get_print_host_webui(&cfg));
-            if (PrinterWebView* view = PrinterWebView::if_built(); view != nullptr && url.empty()) {
-                // It's missing_connection page, reload so that we can replay the gif image
-                view->reload();
-            }
-        }
+    } else if (new_name == TAB_ID_MONITOR_WEB && wxGetApp().preset_bundle != nullptr) {
+        // Use the selected discovered machine when the preset has no host.
+        main_frame->load_printer_url();
+        auto cfg = wxGetApp().preset_bundle->printers.get_edited_preset().config;
+        // Without a host it is the missing_connection page; reload so that we can replay the gif image
+        if (PrinterWebView* view = PrinterWebView::if_built(); view != nullptr && PrintHost::get_print_host_webui(&cfg).empty())
+            view->reload();
     }
 }
 
@@ -22524,7 +22510,7 @@ void Plater::pop_warning_and_go_to_device_page(wxString printer_name, PrinterWar
     MessageDialog dlg(this, content, title, wxOK | wxFORWARD | wxICON_WARNING, _L("Device Page"));
     auto          result = dlg.ShowModal();
     if (result == wxFORWARD) {
-        wxGetApp().mainframe->select_tab(TAB_ID_MONITOR);
+        wxGetApp().mainframe->select_tab(TAB_ID_DEVICE);
     }
 }
 
