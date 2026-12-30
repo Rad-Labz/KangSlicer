@@ -677,16 +677,18 @@ void FlashforgeDevicePage::rebuild_controls()
         m_updaters.push_back([live, value] { live->SetLabel(value()); });
     };
     auto new_grid = [gap] { return new wxFlexGridSizer(4, gap, 2 * gap); };
-    auto add_group = [&](const wxString& title, wxSizer* content) {
+    // Call before creating the contents: a static box covers siblings created before it.
+    auto add_group = [&](const wxString& title, auto* content) {
         auto* group = make_group(m_controls, title);
-        group->Add(content, 0, wxALL, gap);
+        group->Add(content, 0, wxALL | wxEXPAND, gap);
         sizer->Add(group, 0, wxEXPAND | wxBOTTOM, gap);
+        return content;
     };
     auto heater_text = [](const Lan::Heater& heater) {
         return wxString::Format("%.0f / %.0f ", heater.current, heater.target) + _L("\u2103");
     };
 
-    auto* heaters = new_grid();
+    auto* heaters = add_group(_L("Temperature"), new_grid());
     for (size_t i = 0; i < m_status.nozzles.size(); ++i)
         add_input(heaters, m_status.nozzles.size() == 1 ? _L("Nozzle") : wxString::Format(_L("Nozzle %d"), int(i) + 1),
                   [=] { return i < m_status.nozzles.size() ? heater_text(m_status.nozzles[i]) : wxString(); }, caps.max_nozzle_temp,
@@ -696,9 +698,8 @@ void FlashforgeDevicePage::rebuild_controls()
     if (caps.max_chamber_temp > 0)
         add_input(heaters, _L("Chamber"), [=] { return m_status.chamber ? heater_text(*m_status.chamber) : wxString("-"); }, caps.max_chamber_temp,
                   [=](int v) { send([&](const auto& p) { return Lan::set_chamber(p, model, v); }); });
-    add_group(_L("Temperature"), heaters);
 
-    auto* tuning = new_grid();
+    auto* tuning = add_group(_L("Adjust"), new_grid());
     add_input(tuning, _L("Speed"), [=] { return wxString::Format("%d %%", m_status.speed_percent); }, 150,
               [=](int v) { send([&](const auto& p) { return Lan::set_speed(p, v); }); });
     auto fan_text = [caps](int value) { return wxString::Format("%d %%", int(std::lround(100. * value / caps.fan_scale))); };
@@ -721,9 +722,10 @@ void FlashforgeDevicePage::rebuild_controls()
         z_down->Enable(m_status.can_pause());
         z_up->Enable(m_status.can_pause());
     });
-    add_group(_L("Adjust"), tuning);
 
-    auto* switches = new wxWrapSizer(wxHORIZONTAL);
+    wxWrapSizer* switches = nullptr;
+    if (m_status.light || caps.filtration || caps.clear_error)
+        switches = add_group(_L("Accessories"), new wxWrapSizer(wxHORIZONTAL));
     auto add_switch = [&](const wxString& on, const wxString& off, std::function<bool()> state, std::function<void(bool)> apply) {
         auto* button = make_button(m_controls, on, [state, apply] { apply(!state()); });
         switches->Add(button, 0, wxRIGHT | wxBOTTOM, gap);
@@ -747,13 +749,9 @@ void FlashforgeDevicePage::rebuild_controls()
         switches->Add(button, 0, wxRIGHT | wxBOTTOM, gap);
         m_updaters.push_back([=] { button->Enable(!m_status.error_code.empty()); });
     }
-    if (switches->GetItemCount() > 0)
-        add_group(_L("Accessories"), switches);
-    else
-        delete switches;
 
     if (caps.motion) {
-        auto* rows     = new wxBoxSizer(wxVERTICAL);
+        auto* rows     = add_group(_L("Motion"), new wxBoxSizer(wxVERTICAL));
         auto  add_move = [&](wxSizer* row, const wxString& label, std::function<void()> action, std::function<bool()> allowed) {
             auto* button = make_button(m_controls, label, std::move(action));
             row->Add(button, 0, wxRIGHT | wxBOTTOM, gap);
@@ -775,10 +773,10 @@ void FlashforgeDevicePage::rebuild_controls()
         add_move(row, _L("Retract 10 mm"), [=] { send([](const auto& p) { return Lan::extrude(p, -10); }); }, hot);
         add_move(row, _L("Extrude 10 mm"), [=] { send([](const auto& p) { return Lan::extrude(p, 10); }); }, hot);
         rows->Add(row);
-        add_group(_L("Motion"), rows);
     }
 
     if (!m_status.slots.empty()) {
+        auto* box  = add_group(_L("Material station"), new wxBoxSizer(wxVERTICAL));
         auto* grid = new wxFlexGridSizer(caps.slot_feed ? 5 : 3, gap, gap);
         for (size_t i = 0; i < m_status.slots.size(); ++i) {
             const int slot   = m_status.slots[i].slot_id;
@@ -814,7 +812,6 @@ void FlashforgeDevicePage::rebuild_controls()
                     });
                 }
         }
-        auto* box = new wxBoxSizer(wxVERTICAL);
         box->Add(grid);
         if (caps.slot_feed) {
             auto* cancel = make_button(m_controls, _L("Cancel loading"), [=] {
@@ -823,7 +820,6 @@ void FlashforgeDevicePage::rebuild_controls()
             box->Add(cancel, 0, wxTOP, gap);
             m_updaters.push_back([=] { cancel->Enable(m_status.station_busy); });
         }
-        add_group(_L("Material station"), box);
     }
 
     wxGetApp().UpdateDarkUIWin(m_controls);

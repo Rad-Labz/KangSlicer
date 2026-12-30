@@ -13945,10 +13945,15 @@ void Plater::priv::on_tab_selection_changing(wxBookCtrlEvent& e)
         if (!wxGetApp().app_config->get_bool("use_printer_agents") && !Slic3r::NetworkAgent::is_network_module_loaded()) {
             e.Veto();
             BOOST_LOG_TRIVIAL(info) << boost::format("skipped tab switch from %1% to %2%, lack of network plugins") % old_sel % new_sel;
-            if (q) {
-                wxCommandEvent* evt = new wxCommandEvent(EVT_INSTALL_PLUGIN_HINT);
-                wxQueueEvent(q, evt);
-            }
+            // A dialog, because the plug-in notification only shows in the 3D view. Deferred, as the
+            // tab change is still being handled.
+            if (q)
+                q->CallAfter([this] {
+                    MessageDialog dlg(q, _L("The Bambu Lab tab needs the Bambu network plug-in, which is not installed. Install it now?"),
+                                      _L("Bambu network plug-in"), wxYES_NO | wxICON_QUESTION);
+                    if (dlg.ShowModal() == wxID_YES)
+                        wxGetApp().ShowDownNetPluginDlg();
+                });
         }
     } else if (new_name == TAB_ID_MONITOR_WEB && wxGetApp().preset_bundle != nullptr) {
         // Use the selected discovered machine when the preset has no host.
