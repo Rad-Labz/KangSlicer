@@ -278,27 +278,37 @@ bool Flashforge::discover_printers(std::vector<FlashforgeDiscoveredPrinter>& pri
                 return false;
             }
 
-            for (const auto& addr : broadcast_addresses) {
-                socket.send_to(boost::asio::buffer(FLASHFORGE_DISCOVERY_MESSAGE),
-                               {boost::asio::ip::make_address_v4(addr, ec), FLASHFORGE_DISCOVERY_PORT}, 0, ec);
-                ec.clear();
-            }
-
             socket.non_blocking(true, ec);
             if (ec) {
                 msg = wxString::FromUTF8(ec.message().c_str());
                 return false;
             }
 
-            const auto start      = std::chrono::steady_clock::now();
-            auto       last_reply = start;
+            // Wi-Fi often drops broadcasts, so the search is repeated and a printer that missed one can answer the next.
+            constexpr auto resend_interval = std::chrono::milliseconds(700);
+            constexpr int  min_searches    = 4;
+            const auto     start           = std::chrono::steady_clock::now();
+            auto           last_reply      = start;
+            auto           next_search     = start;
+            int            searches        = 0;
 
             while (true) {
                 const auto now = std::chrono::steady_clock::now();
                 if (std::chrono::duration_cast<std::chrono::milliseconds>(now - start).count() >= timeout_ms)
                     break;
-                if (!by_ip.empty() && std::chrono::duration_cast<std::chrono::milliseconds>(now - last_reply).count() >= idle_timeout_ms)
-                    break;
+                if (now >= next_search) {
+                    // Checked only here, so the last search also gets its full time for answers.
+                    if (searches >= min_searches && !by_ip.empty() &&
+                        std::chrono::duration_cast<std::chrono::milliseconds>(now - last_reply).count() >= idle_timeout_ms)
+                        break;
+                    for (const auto& addr : broadcast_addresses) {
+                        socket.send_to(boost::asio::buffer(FLASHFORGE_DISCOVERY_MESSAGE),
+                                       {boost::asio::ip::make_address_v4(addr, ec), FLASHFORGE_DISCOVERY_PORT}, 0, ec);
+                        ec.clear();
+                    }
+                    next_search = now + resend_interval;
+                    ++searches;
+                }
 
                 std::vector<unsigned char> buffer(512);
                 boost::asio::ip::udp::endpoint remote_endpoint;
@@ -307,8 +317,9 @@ bool Flashforge::discover_printers(std::vector<FlashforgeDiscoveredPrinter>& pri
                     buffer.resize(received);
                     FlashforgeDiscoveredPrinter printer;
                     if (parse_discovery_response(buffer, remote_endpoint.address().to_string(), printer)) {
-                        by_ip[printer.ip_address] = std::move(printer);
-                        last_reply               = std::chrono::steady_clock::now();
+                        // Repeated answers of a known printer must not prolong the search.
+                        if (by_ip.insert_or_assign(printer.ip_address, printer).second)
+                            last_reply = std::chrono::steady_clock::now();
                     }
                 } else if (ec == boost::asio::error::would_block || ec == boost::asio::error::try_again) {
                     ec.clear();
