@@ -17,6 +17,7 @@ function OnInit()
 	SendMsg_GetStaffPick();
 
 	Set_AccountMenu_Event();
+	Set_BambuMenu_State();
 }
 
 //------最佳打开文件的右键菜单功能----------
@@ -119,6 +120,10 @@ function HandleStudio( pVal )
     SetBambuLoginInfo(pVal["data"]["avatar"], pVal["data"]["name"]);
   } else if (strCmd == "studio_bambu_useroffline") {
     SetBambuUserOffline();
+  } else if (strCmd == "library_models") {
+    ShowLibraryModels(pVal["hits"]);
+  } else if (strCmd == "library_makerlab") {
+    ShowLibraryMakerLab(pVal["list"]);
   } else if (strCmd == "studio_set_mallurl") {
     SetMallUrl(pVal["data"]["url"]);
   } else if (strCmd == "studio_clickmenu") {
@@ -165,21 +170,33 @@ function HandleStudio( pVal )
 
 /*---- OrcaCloud opens as a native pane beside this page, so the shell only switches its
       own cloud-mode state and asks the app to show or hide that pane (WebViewPanel::set_cloud_mode). ----*/
-var m_CloudMode=false;
+var m_SidePane="";   // the menu entry whose native pane is open: orca_cloud, online or makerlab
+
+function SetSidePane( strMenu )
+{
+	if( m_SidePane==strMenu )
+		return;
+
+	m_SidePane=strMenu;
+	$("body").toggleClass("cloud-mode", strMenu!="");
+
+	if( strMenu!="" )
+		SelectMenu(strMenu);
+}
 
 function SetCloudMode( bOn )
 {
-	if( m_CloudMode==bOn )
-		return;
+	SetSidePane(bOn ? "orca_cloud" : "");
+}
 
-	m_CloudMode=bOn;
-	$("body").toggleClass("cloud-mode", bOn);
+function SelectMenu( strMenu )
+{
+	$(".BtnItem").removeClass("BtnItemSelected");
+	let Item=$(".BtnItem[menu='"+strMenu+"']").addClass("BtnItemSelected");
 
-	if( bOn )
-	{
-		$(".BtnItem").removeClass("BtnItemSelected");
-		$(".BtnItem[menu='orca_cloud']").addClass("BtnItemSelected");
-	}
+	if( Item.hasClass("SubItem") )
+		SetBambuMenuExpanded(true, false);
+	UpdateBambuHeader();
 }
 
 function GotoCloud()
@@ -191,7 +208,7 @@ function GotoCloud()
 function GotoMenu( strMenu )
 {
 	/*---- Any board in the right region means leaving the cloud pane. ----*/
-	if( m_CloudMode )
+	if( m_SidePane!="" )
 	{
 		SetCloudMode(false);
 		SendSimpleCommand("homepage_close_cloud");
@@ -206,14 +223,125 @@ function GotoMenu( strMenu )
 		
 		if( $(OneBtn).attr("menu")==strMenu )
 		{
-			$(".BtnItem").removeClass("BtnItemSelected");			
-			
-			$(OneBtn).addClass("BtnItemSelected");
+			SelectMenu(strMenu);
 			
 			$("div[board]").hide();
-			$("div[board=\'"+strMenu+"\']").show();
+			$("div[board=\'"+($(OneBtn).attr("show") || strMenu)+"\']").show();
 		}
 	}
+}
+
+/*------Bambu Studio's part of the menu------*/
+
+var BAMBU_MENU_KEY = "KangHome_BambuMenuExpanded";
+var LIBRARY_MAX_AGE = 3600 * 1000;
+var m_LibraryTime = 0;     // when the lists of the Library were loaded
+var m_RecentFiles = [];
+
+function SetBambuMenuExpanded(bExpanded, bPersist) {
+  $("#BambuMenu").toggleClass("Expanded", bExpanded);
+  $("#BambuMenuHeader").toggleClass("Expanded", bExpanded).attr("aria-expanded", bExpanded ? "true" : "false");
+  if (bPersist) { try { localStorage.setItem(BAMBU_MENU_KEY, bExpanded ? "1" : "0"); } catch (e) {} }
+  UpdateBambuHeader();
+}
+
+/*----With the group closed, its header shows that the open page belongs to it----*/
+function UpdateBambuHeader() {
+  let bInside = $("#BambuMenu .BtnItemSelected").length > 0;
+  $("#BambuMenuHeader").toggleClass("BtnItemSelected", bInside && !$("#BambuMenu").hasClass("Expanded"));
+}
+
+/*----Opening the group goes to its first page, as Bambu Studio starts with it----*/
+function ToggleBambuMenu() {
+  let bExpand = !$("#BambuMenu").hasClass("Expanded");
+  SetBambuMenuExpanded(bExpand, true);
+  if (bExpand && $("#BambuMenu .BtnItemSelected").length == 0) GotoLibrary();
+}
+
+function Set_BambuMenu_State() {
+  let bExpanded = false;
+  try { bExpanded = localStorage.getItem(BAMBU_MENU_KEY) === "1"; } catch (e) {}
+  SetBambuMenuExpanded(bExpanded, false);
+}
+
+/*----MakerWorld refuses to be framed, so its pages open as native panes, like OrcaCloud.
+      strTarget: what follows the address of the page, for one model or tool----*/
+function GotoBambuPage(strPage, strTarget) {
+  SetSidePane(strPage);
+  SendWXMessage(JSON.stringify({ sequence_id: Math.round(new Date() / 1000), command: "homepage_open_bambu", page: strPage, target: strTarget || "" }));
+}
+
+/*----Names of Bambu Studio's own menu, sent by MakerWorld's pages----*/
+function OpenBambuMenu(strMenu) {
+  if (strMenu == "home") GotoLibrary();
+  else if (strMenu == "recent") GotoMenu("bambu_recent");
+  else if (strMenu == "online" || strMenu == "makerlab") GotoBambuPage(strMenu);
+}
+
+function GotoLibrary() {
+  GotoMenu("library");
+  if (Date.now() - m_LibraryTime > LIBRARY_MAX_AGE) {
+    m_LibraryTime = Date.now();
+    SendSimpleCommand("homepage_library_get");
+  }
+}
+
+function OnLibrarySearch(event) {
+  if (event.key !== "Enter") return;
+  let strWords = $("#LibrarySearchInput").val().trim();
+  if (strWords != "") GotoBambuPage("online", "/search?keyword=" + encodeURIComponent(strWords) + "&from_studio_home=true");
+}
+
+/*----Names and pictures come from other people, so they only ever become text and image addresses----*/
+function MakeCard(strImage, strTitle, strText, fnClick) {
+  let card = $("<div class='Card'>").attr("title", strTitle).on("click", fnClick);
+  let image = $("<img alt=''>").on("error", function () { $(this).off("error").attr("src", "img/d.png"); });
+  image.attr("src", strImage || "img/d.png");
+  return card.append($("<div class='CardImg'>").append(image),
+                     $("<div class='CardTitle TextS1'>").text(strTitle),
+                     $("<div class='CardText'>").text(strText));
+}
+
+function WebImage(strUrl, nWidth) {
+  return /^https:\/\//.test(strUrl || "") ? strUrl + "?image_process=resize,w_" + nWidth + "/format,webp" : "";
+}
+
+function ShowLibraryRecent() {
+  let box = $("#LibraryRecent").empty();
+  m_RecentFiles.forEach((file) => {
+    box.append(MakeCard(file["image"] || sImages[file["path"]], file["project_name"], file["time"], () => OnOpenRecentFile(encodeURI(file["path"]))));
+  });
+  $("#LibraryRecentArea").toggle(m_RecentFiles.length > 0);
+}
+
+/*----An empty answer means that MakerWorld could not be reached; the next visit asks again----*/
+function ShowLibraryList(strArea, strBox, cards) {
+  if (cards.length == 0) {
+    m_LibraryTime = 0;
+    $("#LibraryOffline").toggle($("#LibraryModels").children().length == 0 && $("#LibraryMakerLab").children().length == 0);
+    return;
+  }
+  $("#LibraryOffline").hide();
+  $(strBox).empty().append(cards);
+  $(strArea).show();
+}
+
+function ShowLibraryModels(pList) {
+  ShowLibraryList("#LibraryModelsArea", "#LibraryModels", (pList || []).filter((hit) => hit.design && !hit.design.nsfw).map((hit) => {
+    let design = hit.design;
+    let creator = design.designCreator || {};
+    return MakeCard(WebImage(design.cover, 400), design.titleTranslated || design.title || "", creator.name || "",
+                    () => GotoBambuPage("online", "?modelid=" + encodeURIComponent(design.id)));
+  }));
+}
+
+function ShowLibraryMakerLab(pList) {
+  let strLang = (navigator.userAgent.match(/BBL-Language\/(\w+)/) || [])[1] || "en";
+  ShowLibraryList("#LibraryMakerLabArea", "#LibraryMakerLab", (pList || []).filter((tool) => /^makerlab\/\w+/.test(tool.jumpTo)).map((tool) => {
+    let info = (tool.info || {})[strLang == "zh" ? "zh_CN" : strLang] || (tool.info || {}).en || {};
+    return MakeCard(WebImage(tool.thumbnail, 400), info.name || "", info.description || "",
+                    () => GotoBambuPage("makerlab", tool.jumpTo.replace("makerlab", "")));
+  }));
 }
 
 /*------Account rows------*/
@@ -389,6 +517,8 @@ function ShowRecentFileList( pList )
 	}
 	
 	$("#FileList").html(strHtml);	
+	m_RecentFiles=pList.slice(0,12);
+	ShowLibraryRecent();
 	TranslatePage();   // translate the data-i18n attributes on the freshly inserted cards
 	
     Set_RecentFile_MouseRightBtn_Event();

@@ -5553,6 +5553,9 @@ void GUI_App::request_user_logout(const std::string& provider/* = ORCA_CLOUD_PRO
         }
 
         post_logout_to_webview(provider);
+        if (provider == BBL_CLOUD_PROVIDER)
+            if (WebViewPanel* home = WebViewPanel::if_built())
+                home->refresh_bambu_page();
     }
 }
 
@@ -5696,6 +5699,20 @@ std::string GUI_App::handle_web_request(std::string cmd)
                 CallAfter([]() {
                     if (WebViewPanel* home = WebViewPanel::if_built())
                         home->set_cloud_mode(false);
+                });
+            }
+            else if (command_str.compare("homepage_open_bambu") == 0) {
+                const std::string page   = root.get<std::string>("page", "");
+                const wxString    target = from_u8(root.get<std::string>("target", ""));
+                CallAfter([page, target] {
+                    if (WebViewPanel* home = WebViewPanel::if_built())
+                        home->open_bambu_page(page, target);
+                });
+            }
+            else if (command_str.compare("homepage_library_get") == 0) {
+                CallAfter([] {
+                    if (WebViewPanel* home = WebViewPanel::if_built())
+                        home->SendLibrary();
                 });
             }
             else if (command_str.compare("get_recent_projects") == 0) {
@@ -6288,6 +6305,9 @@ void GUI_App::on_user_login_handle(wxCommandEvent &evt)
     if (WebViewPanel* home = WebViewPanel::if_built())
         if (home->cloud_mode_active())
             home->set_cloud_mode(true, cloud_webview_handoff(m_cloud_open_path));
+    if (provider == BBL_CLOUD_PROVIDER)
+        if (WebViewPanel* home = WebViewPanel::if_built())
+            home->refresh_bambu_page();
 }
 
 

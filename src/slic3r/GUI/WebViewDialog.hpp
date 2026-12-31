@@ -9,6 +9,7 @@
 #include <wx/setup.h>
 #include <wx/string.h>
 #include <wx/event.h>
+#include <map>
 #include <string>
 #include <functional>
 #include <wx/dialog.h>
@@ -40,6 +41,8 @@ namespace Slic3r {
 class NetworkAgent;
 
 namespace GUI {
+
+class BambuWebPane;
 
 
 class WebViewPanel : public wxPanel, public LazyInstance<WebViewPanel>
@@ -109,6 +112,8 @@ public:
     void SendLoginInfo();
     void ShowNetpluginTip();
     void SendCloudProvidersInfo();
+    // Sends the page MakerWorld's staff picks and the list of MakerLab's tools.
+    void SendLibrary();
 
     void get_design_staffpick(int offset, int limit, std::function<void(std::string)> callback);
     int  get_model_mall_detail_url(std::string *url, std::string id);
@@ -122,6 +127,15 @@ public:
     // without re-running the handoff, which is what an explicit "open this page" wants. Empty
     // keeps whatever page the pane holds.
     void set_cloud_mode(bool on, const wxString& url = wxString(), const wxString& page_url = wxString());
+
+    // Shows a page of MakerWorld beside this homepage nav column: "online" (its models) or "makerlab".
+    // `target` is what follows the address of that page, for one model or tool; empty keeps the page
+    // that is open.
+    void open_bambu_page(const std::string& page, const wxString& target = wxString());
+    // The same for a menu entry of Bambu Studio, chosen by MakerWorld.
+    void open_bambu_menu(const std::string& menu);
+    // Signs the visible MakerWorld page in again after the Bambu account has changed.
+    void refresh_bambu_page();
 
     // True while the OrcaCloud pane exists and is visible.
     bool cloud_mode_active() const { return m_cloud_browser && m_cloud_browser->IsShown(); }
@@ -157,9 +171,14 @@ private:
     void clear_cloud_storage();
     // Re-applies the content sizer's proportions and min sizes for the cloud state.
     void apply_cloud_layout(bool cloud_on);
+    // The name of the visible MakerWorld page, empty if there is none.
+    std::string bambu_page() const;
+    void        hide_bambu_pages();
 
     wxWebView* m_browser;
     wxWebView* m_cloud_browser{nullptr};
+    // Created on first use and then kept, like the cloud pane.
+    std::map<std::string, BambuWebPane*> m_bambu_panes;
     wxBoxSizer* m_content_sizer{nullptr};
     wxString m_home_url;
     bool m_reset_on_show{false};

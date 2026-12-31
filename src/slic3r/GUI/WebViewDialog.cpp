@@ -1,5 +1,6 @@
 #include "WebViewDialog.hpp"
 
+#include "BambuWebPane.hpp"
 #include "CloudProvider.hpp"
 #include "I18N.hpp"
 #include "slic3r/GUI/GUI_App.hpp"
@@ -20,6 +21,7 @@
 #include "libslic3r/Utils.hpp"
 #include <wx/log.h>
 #include "libslic3r/Config.hpp"
+#include "slic3r/Utils/Http.hpp"
 #include "slic3r/Utils/NetworkAgent.hpp"
 #include "Plater.hpp"
 #include <wx/filefn.h>
@@ -89,6 +91,12 @@ static json home_page_strings()
         {"clear_all", _u8L("Clear all")},
         {"remove", _u8L("Remove")},
         {"show_in_folder", _u8L("Show in folder")},
+        {"library", _u8L("Library")},
+        {"online_models", _u8L("Online Models")},
+        {"makers_supply", _u8L("Maker's Supply")},
+        {"more", _u8L("More")},
+        {"search_models", _u8L("Search MakerWorld")},
+        {"library_offline", _u8L("MakerWorld cannot be reached. Please check your internet connection.")},
     };
 }
 
@@ -543,6 +551,7 @@ void WebViewPanel::cloud_signed_out(const wxString& signout_url)
 
 void WebViewPanel::set_cloud_mode(bool on, const wxString& url, const wxString& page_url)
 {
+    hide_bambu_pages();
     if (on) {
         // load_cloud_url records the origin from whatever it loads, including the plain cloud
         // fallback used when `url` is empty.
@@ -576,10 +585,68 @@ void WebViewPanel::set_cloud_mode(bool on, const wxString& url, const wxString& 
     apply_cloud_layout(on && m_cloud_browser != nullptr);
 }
 
+std::string WebViewPanel::bambu_page() const
+{
+    for (const auto& [name, pane] : m_bambu_panes)
+        if (pane->IsShown())
+            return name;
+    return {};
+}
+
+void WebViewPanel::hide_bambu_pages()
+{
+    for (const auto& [name, pane] : m_bambu_panes)
+        pane->Hide();
+}
+
+void WebViewPanel::open_bambu_page(const std::string& page, const wxString& target)
+{
+    const wxString host = from_u8(wxGetApp().get_model_http_url(wxGetApp().app_config->get_country_code()));
+    wxString       base;
+    if (page == "online")
+        base = host + wxGetApp().current_language_code_safe().BeforeFirst('_') + "/studio/webview";
+    else if (page == "makerlab")
+        base = host + "makerlab";
+    else
+        return;
+    // MakerWorld shows the version of its pages made for the slicer, with buttons that open a model in it.
+    auto address = [&base](const wxString& rest) {
+        return base + rest + (rest.Contains("?") ? "&" : "?") + "from=bambustudio";
+    };
+
+    if (m_cloud_browser)
+        m_cloud_browser->Hide();
+    hide_bambu_pages();
+
+    BambuWebPane*& pane = m_bambu_panes[page];
+    if (!pane) {
+        pane = new BambuWebPane(this, address({}));
+        m_content_sizer->Add(pane, wxSizerFlags().Expand().Proportion(1));
+    }
+    pane->Show();
+    pane->open(target.empty() ? wxString() : address(target));
+    apply_cloud_layout(true);
+}
+
+void WebViewPanel::open_bambu_menu(const std::string& menu)
+{
+    RunScript("OpenBambuMenu(" + from_u8(json(menu).dump()) + ")");
+}
+
+void WebViewPanel::refresh_bambu_page()
+{
+    if (const std::string page = bambu_page(); !page.empty())
+        m_bambu_panes[page]->open();
+}
+
 void WebViewPanel::reset_browser()
 {
     // Rebuild both views the same way, keeping the cloud pane's open/closed state.
-    const bool cloud_on = m_cloud_browser && m_cloud_browser->IsShown();
+    const bool        cloud_on = m_cloud_browser && m_cloud_browser->IsShown();
+    const std::string page     = bambu_page();
+    for (const auto& [name, pane] : m_bambu_panes)
+        pane->Destroy();
+    m_bambu_panes.clear();
 
     m_browser->Destroy(); // also removes it from the sizer
     create_browser();
@@ -596,6 +663,8 @@ void WebViewPanel::reset_browser()
     }
 
     apply_cloud_layout(cloud_on);
+    if (!page.empty())
+        open_bambu_page(page);
 }
 
 bool WebViewPanel::Show(bool show)
@@ -907,6 +976,38 @@ void WebViewPanel::SendCloudProvidersInfo()
     RunScript(strJS);
 }
 
+void WebViewPanel::SendLibrary()
+{
+    AppConfig* app_config = wxGetApp().app_config;
+    if (app_config->get_stealth_mode())
+        return;
+
+    // Both lists are public, so this works without an account.
+    auto send = [app_config](const std::string& path, const std::string& command) {
+        auto deliver = [command](const std::string& body) {
+            json message = json::parse(body, nullptr, false);
+            if (!message.is_object()) {
+                BOOST_LOG_TRIVIAL(warning) << command << ": no usable answer";
+                message = json::object();
+            }
+            message["command"] = command;
+            const std::string script = "window.postMessage(" + message.dump(-1, ' ', true, json::error_handler_t::replace) + ")";
+            wxGetApp().CallAfter([script] {
+                if (WebViewPanel* home = WebViewPanel::if_built())
+                    home->RunScript(from_u8(script));
+            });
+        };
+        Http::get(wxGetApp().get_http_url(app_config->get_country_code(), path))
+            .header("accept", "application/json")
+            .timeout_max(30)
+            .on_complete([deliver](std::string body, unsigned) { deliver(body); })
+            .on_error([deliver](std::string, std::string, unsigned) { deliver({}); })
+            .perform();
+    };
+    send("v1/design-service/design/staffpick/?offset=0&limit=12", "library_models");
+    send("v1/operation-service/makerlabhomepage", "library_makerlab");
+}
+
 void WebViewPanel::get_design_staffpick(int offset, int limit, std::function<void(std::string)> callback)
 {
     // auto host = wxGetApp().get_http_url(wxGetApp().app_config->get_country_code(), "v1/design-service/design/staffpick");
@@ -1013,6 +1114,8 @@ void WebViewPanel::OnDocumentLoaded(wxWebViewEvent& evt)
     // A reloaded homepage loses its cloud-mode class; restore it if the pane is open.
     if (m_cloud_browser && m_cloud_browser->IsShown())
         RunScript("SetCloudMode(true)");
+    if (const std::string page = bambu_page(); !page.empty())
+        RunScript("SetSidePane('" + from_u8(page) + "')");
     UpdateState();
     SendCloudProvidersInfo();
 }

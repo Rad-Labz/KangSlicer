@@ -343,9 +343,14 @@ wxWebView* WebView::CreateWebView(wxWindow * parent, wxString const & url)
         wxString language_code = Slic3r::GUI::wxGetApp().current_language_code().BeforeFirst('_');
         language_code          = language_code.ToStdString();
 #ifdef __WIN32__
+        // The version of the installed WebView2: MakerWorld's bot check stops browsers that look outdated.
+        static const int edge_version = [] {
+            const int major = wxWebViewFactoryEdge().GetVersionInfo(wxVersionContext::RunTime).GetMajor();
+            return major > 0 ? major : 107;
+        }();
         webView->SetUserAgent(wxString::Format("Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-                                               "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/107.0.0.0 Safari/537.36 Edg/107.0.1418.52 BBL-Slicer/v%s (%s) BBL-Language/%s",
-                                               Slic3r::GUI::wxGetApp().get_bbl_client_version(), Slic3r::GUI::wxGetApp().dark_mode() ? "dark" : "light", language_code.mb_str()));
+                                               "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/%d.0.0.0 Safari/537.36 Edg/%d.0.0.0 BBL-Slicer/v%s (%s) BBL-Language/%s",
+                                               edge_version, edge_version, Slic3r::GUI::wxGetApp().get_bbl_client_version(), Slic3r::GUI::wxGetApp().dark_mode() ? "dark" : "light", language_code.mb_str()));
         webView->Create(parent, wxID_ANY, url2, wxDefaultPosition, wxDefaultSize, wxBORDER_NONE);
         // We register the wxfs:// protocol for testing purposes
         webView->RegisterHandler(wxSharedPtr<wxWebViewHandler>(new wxWebViewArchiveHandler("bbl")));

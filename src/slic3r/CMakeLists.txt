@@ -589,6 +589,8 @@ set(SLIC3R_GUI_SOURCES
     GUI/WebGuideDialog.hpp
     GUI/WebUserLoginDialog.cpp
     GUI/WebUserLoginDialog.hpp
+    GUI/BambuWebPane.cpp
+    GUI/BambuWebPane.hpp
     GUI/WebViewDialog.cpp
     GUI/WebViewDialog.hpp
     GUI/WebMediaController.hpp

@@ -12,12 +12,17 @@ under another name. Check before porting.
 - Separate FlashForge and Bambu Lab tabs; "Device (Web)" for other brands
 - FlashForge LAN page: `Utils/FlashforgeLan.*`, `GUI/FlashforgeDevicePage.*`, tests in `test_flashforge_lan.cpp`.
   Its main controls were tried on Linux against a simulated AD5X.
-- Bambu Lab tab brings up Bambu's agent whichever preset is selected. Not tried with the plug-in installed.
+- Bambu Lab tab brings up Bambu's agent whichever preset is selected.
+- Home page: Bambu Studio's menu (Library, Recently opened, Online Models, MakerLab, Maker's Supply).
+  `GUI/BambuWebPane.*` shows MakerWorld's pages and answers what they ask of the app. Not tried signed in.
 
 On a real Creator 5 (2026-12-30), connecting, the light, the camera, and heating the bed and one nozzle work, as
 reported by the person at the printer. A multi-colour print sent to it finished without a fault. Pausing, resuming,
 stopping and everything on the AD5X are not tested on a printer. The protocol comes from community documentation
 (`Parallel-7/flashforge-api-docs`); the value range of the AD5X fans (0-255) has a single source.
+
+On a real P1S (2026-12-31), the camera, the temperatures and the AMS show up over LAN, and the person at the printer
+ran a temperature test with the Windows version. The other controls and sending a print are not tested.
 
 ## Already in Orca
 

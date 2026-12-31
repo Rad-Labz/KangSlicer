@@ -90,6 +90,33 @@
 			<div data-i18n="recent">Recent</div>
 			<div class="NavArrow icon16"></div>
 		</div>
+		<div id="BambuMenuHeader" class="BtnItem" role="button" aria-expanded="false" aria-controls="BambuMenu" onClick="ToggleBambuMenu()">
+			<div>Bambu Studio</div>
+			<div class="NavArrow icon16"></div>
+		</div>
+		<div id="BambuMenu">
+			<div menu="library" class="BtnItem SubItem" onClick="GotoLibrary()">
+				<div class="NavIcon LibraryIcon"></div>
+				<div class="NavText" data-i18n="library">Library</div>
+			</div>
+			<div menu="bambu_recent" show="recent" class="BtnItem SubItem" onClick="GotoMenu('bambu_recent')">
+				<div class="NavIcon RecentIcon"></div>
+				<div class="NavText" data-i18n="recently_opened">Recently opened</div>
+			</div>
+			<div menu="online" class="BtnItem SubItem" onClick="GotoBambuPage('online')">
+				<div class="NavIcon OnlineIcon"></div>
+				<div class="NavText" data-i18n="online_models">Online Models</div>
+			</div>
+			<div menu="makerlab" class="BtnItem SubItem" onClick="GotoBambuPage('makerlab')">
+				<div class="NavIcon MakerLabIcon"></div>
+				<div class="NavText">MakerLab</div>
+			</div>
+			<div class="BtnItem SubItem" onClick="OpenUrlInLocalBrowser('https://store.bambulab.com/collections/makers-supply')">
+				<div class="NavIcon SupplyIcon"></div>
+				<div class="NavText" data-i18n="makers_supply">Maker's Supply</div>
+				<div class="ShortcutIcon icon16"></div>
+			</div>
+		</div>
 		<div menu="orca_cloud" class="BtnItem" onClick="GotoCloud()">
 			<div>OrcaCloud</div>
 			<div class="NavArrow icon16"></div>
@@ -102,6 +129,38 @@
 </div>
 
 <div id="RightBoard">
+<div id="LibraryBoard" class="thin-scroll" board="library" style="display: none;">
+	<div id="LibraryBar">
+		<div class="PillBtn ButtonStyleRegular" onClick="OnClickOpenProject()" data-i18n="open_project">Open Project</div>
+		<div class="PillBtn ButtonStyleConfirm" onClick="OnClickNewProject()" data-i18n="new_project">New Project</div>
+		<div id="LibrarySearch">
+			<div class="icon16"></div>
+			<input id="LibrarySearchInput" type="text" maxlength="200" placeholder="Search MakerWorld" data-i18n-placeholder="search_models" onKeyDown="OnLibrarySearch(event)" />
+		</div>
+	</div>
+	<div id="LibraryRecentArea" class="LibraryArea">
+		<div class="LibraryTitle">
+			<div class="Content-Title TextS1" data-i18n="recently_opened">Recently opened</div>
+			<div class="LibraryMore" onClick="GotoMenu('bambu_recent')" data-i18n="more">More</div>
+		</div>
+		<div id="LibraryRecent" class="CardGrid SingleRow"></div>
+	</div>
+	<div id="LibraryOffline" class="TextS2" style="display: none;" data-i18n="library_offline">MakerWorld cannot be reached. Please check your internet connection.</div>
+	<div id="LibraryModelsArea" class="LibraryArea" style="display: none;">
+		<div class="LibraryTitle">
+			<div class="Content-Title TextS1" data-i18n="online_models">Online Models</div>
+			<div class="LibraryMore" onClick="GotoBambuPage('online')" data-i18n="more">More</div>
+		</div>
+		<div id="LibraryModels" class="CardGrid"></div>
+	</div>
+	<div id="LibraryMakerLabArea" class="LibraryArea" style="display: none;">
+		<div class="LibraryTitle">
+			<div class="Content-Title TextS1">MakerLab</div>
+			<div class="LibraryMore" onClick="GotoBambuPage('makerlab')" data-i18n="more">More</div>
+		</div>
+		<div id="LibraryMakerLab" class="CardGrid"></div>
+	</div>
+</div>
 <div id="ContentBoard" class="thin-scroll" board="recent">
     <div style="height: 14px;"></div>	
 	<div id="MenuArea">
