@@ -14,7 +14,8 @@ under another name. Check before porting.
   Its main controls were tried on Linux against a simulated AD5X.
 - Bambu Lab tab brings up Bambu's agent whichever preset is selected. Not tried with the plug-in installed.
 
-Not tested on a printer. The protocol comes from community documentation
+On a real Creator 5 (2026-12-30), connecting, the light and the camera work, as
+reported by the person at the printer. Everything else is not tested on a printer. The protocol comes from community documentation
 (`Parallel-7/flashforge-api-docs`); the value range of the AD5X fans (0-255) has a single source.
 
 ## Already in Orca
