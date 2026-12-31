@@ -893,7 +893,7 @@ void AuxiliaryPanel::init_tabpanel()
     back_btn->SetSize(wxSize(FromDIP(220), FromDIP(18)));
     back_btn->SetBackgroundColor(btn_bg_green);
     back_btn->SetTextColor(StateColor (std::pair<wxColour, int>(wxColour("#FDFFFD"), StateColor::Normal))); // ORCA fixes color change on text. icon stays white color but text changes to black without this
-    back_btn->SetCornerRadius(0);
+    back_btn->SetCornerRadius(FromDIP(14));
     back_btn->Bind(wxEVT_COMMAND_BUTTON_CLICKED, [this](wxEvent& e) {
         auto event = wxCommandEvent(EVT_AUXILIARY_DONE);
         event.SetEventObject(m_parent);

@@ -38,10 +38,6 @@ TempInput::TempInput()
     , text_color(std::make_pair(wxColour(0xAC,0xAC,0xAC), (int) StateColor::Disabled), std::make_pair(0x6B6B6B, (int) StateColor::Normal))
 {
     hover  = false;
-    radius = 0;
-    border_color = StateColor(std::make_pair(*wxWHITE, (int) StateColor::Disabled), std::make_pair(0xFF2D9B, (int) StateColor::Focused), std::make_pair(0xFF2D9B, (int) StateColor::Hovered),
-                 std::make_pair(*wxWHITE, (int) StateColor::Normal));
-    background_color = StateColor(std::make_pair(*wxWHITE, (int) StateColor::Disabled), std::make_pair(*wxWHITE, (int) StateColor::Normal));
     SetFont(Label::Body_12);
 }
 
@@ -96,12 +92,13 @@ bool TempInput::CheckIsValidVal(bool show_warning)
 void TempInput::Create(wxWindow *parent, wxString text, wxString label, wxString normal_icon, wxString actice_icon, const wxPoint &pos, const wxSize &size, long style)
 {
     StaticBox::Create(parent, wxID_ANY, pos, size, style);
+    SetTileStyle();
     wxWindow::SetLabel(label);
     style &= ~wxALIGN_CENTER_HORIZONTAL;
     state_handler.attach({&label_color, &text_color});
     state_handler.update_binds();
     text_ctrl = new wxTextCtrl(this, wxID_ANY, text, {5, 5}, wxDefaultSize, wxTE_PROCESS_ENTER | wxBORDER_NONE, wxTextValidator(wxFILTER_NUMERIC), wxTextCtrlNameStr);
-    text_ctrl->SetBackgroundColour(StateColor::darkModeColorFor(*wxWHITE));
+    text_ctrl->SetBackgroundColour(StateColor::darkModeColorFor(TileColor()));
     text_ctrl->SetMaxLength(3);
     state_handler.attach_child(text_ctrl);
     text_ctrl->Bind(wxEVT_SET_FOCUS, [this](auto &e) {
@@ -441,8 +438,8 @@ void TempInput::render(wxDC &dc)
     if (warning_mode) {
         border_color = wxColour(255, 111, 0);
     } else {
-        border_color = StateColor(std::make_pair(*wxWHITE, (int) StateColor::Disabled), std::make_pair(0xFF2D9B, (int) StateColor::Focused),
-                                  std::make_pair(0xFF2D9B, (int) StateColor::Hovered), std::make_pair(*wxWHITE, (int) StateColor::Normal));
+        border_color = StateColor(std::make_pair(TileColor(), (int) StateColor::Disabled), std::make_pair(0xFF2D9B, (int) StateColor::Focused),
+                                  std::make_pair(0xFF2D9B, (int) StateColor::Hovered), std::make_pair(TileColor(), (int) StateColor::Normal));
     }
 
     dc.SetBrush(*wxTRANSPARENT_BRUSH);

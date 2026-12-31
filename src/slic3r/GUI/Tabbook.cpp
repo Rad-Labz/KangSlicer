@@ -30,9 +30,17 @@ static const wxFont& TAB_BUTTON_FONT     = Label::Body_14;
 static const wxFont& TAB_BUTTON_FONT_SEL = Label::Head_14;
 
 
-static const int BUTTON_DEF_HEIGHT = 46;
-static const int BUTTON_DEF_WIDTH  = 220;
+static const int BUTTON_DEF_HEIGHT = 42;
+static const int BUTTON_DEF_WIDTH  = 204;
 
+static void show_selected(TabButton *btn, bool selected)
+{
+    btn->SetBackgroundColor(selected ? StateColor(TAB_BUTTON_SEL) :
+                                       StateColor(std::make_pair(StaticBox::TileColor(), (int) StateColor::Hovered),
+                                                  std::make_pair(TAB_BUTTON_BG, (int) StateColor::Normal)));
+    btn->SetBorderWidth(selected ? btn->FromDIP(2) : 0);
+    btn->SetFont(selected ? TAB_BUTTON_FONT_SEL : TAB_BUTTON_FONT);
+}
 
 TabButtonsListCtrl::TabButtonsListCtrl(wxWindow *parent, wxBoxSizer *side_tools) :
     wxControl(parent, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxBORDER_NONE | wxTAB_TRAVERSAL)
@@ -43,8 +51,7 @@ TabButtonsListCtrl::TabButtonsListCtrl(wxWindow *parent, wxBoxSizer *side_tools)
     SetBackgroundColour(TAB_BUTTON_BG);
 
     int em = em_unit(this);
-    // BBS: no gap
-    m_btn_margin = 0;
+    m_btn_margin = FromDIP(8);
     m_line_margin = std::lround(0.1 * em);
 
     m_arrow_img = ScalableBitmap(this, "monitor_arrow", 14);
@@ -57,11 +64,11 @@ TabButtonsListCtrl::TabButtonsListCtrl(wxWindow *parent, wxBoxSizer *side_tools)
             wxWindow *   item_win = item->GetWindow();
             if (item_win) { item_win->Reparent(this); }
         }
-        m_sizer->Add(side_tools, 0, wxEXPAND | wxLEFT | wxTOP, m_btn_margin);
+        m_sizer->Add(side_tools, 0, wxEXPAND | wxLEFT | wxTOP | wxRIGHT, m_btn_margin);
     }
 
     m_buttons_sizer = new wxFlexGridSizer(1, m_btn_margin, m_btn_margin);
-    m_sizer->Add(m_buttons_sizer, 0, wxLEFT | wxTOP, m_btn_margin);
+    m_sizer->Add(m_buttons_sizer, 0, wxLEFT | wxTOP | wxRIGHT, m_btn_margin);
     m_sizer->AddStretchSpacer(1);
 }
 
@@ -102,6 +109,7 @@ void TabButtonsListCtrl::Rescale()
     for (TabButton *btn : m_pageButtons) {
         btn->SetMinSize({BUTTON_DEF_WIDTH * em / 10, BUTTON_DEF_HEIGHT * em / 10});
         btn->SetBitmap(m_arrow_img);
+        btn->SetCornerRadius(FromDIP(14));
         btn->Rescale();
     }
 
@@ -112,13 +120,10 @@ void TabButtonsListCtrl::SetSelection(int sel)
 {
     if (m_selection == sel)
         return;
-    if (m_selection >= 0) {
-        m_pageButtons[m_selection]->SetBackgroundColor(TAB_BUTTON_BG);
-        m_pageButtons[m_selection]->SetFont(TAB_BUTTON_FONT);
-    }
+    if (m_selection >= 0)
+        show_selected(m_pageButtons[m_selection], false);
     m_selection = sel;
-    m_pageButtons[m_selection]->SetBackgroundColor(TAB_BUTTON_SEL);
-    m_pageButtons[m_selection]->SetFont(TAB_BUTTON_FONT_SEL);
+    show_selected(m_pageButtons[m_selection], true);
     Refresh();
 }
 
@@ -136,12 +141,13 @@ void TabButtonsListCtrl::showNewTag(int sel, bool tag)
 bool TabButtonsListCtrl::InsertPage(size_t n, const wxString &text, bool bSelect /* = false*/, const std::string &bmp_name /* = ""*/)
 {
     TabButton *btn = new TabButton(this, text, m_arrow_img, wxNO_BORDER);
-    btn->SetCornerRadius(0);
+    btn->SetCornerRadius(FromDIP(14));
+    btn->SetBorderColor(wxColour("#FF2D9B"));
 
     int em = em_unit(this);
     btn->SetMinSize({BUTTON_DEF_WIDTH * em / 10, BUTTON_DEF_HEIGHT * em / 10});
 
-    btn->SetBackgroundColor(TAB_BUTTON_BG);
+    show_selected(btn, false);
     btn->SetTextColor(*wxBLACK);
     btn->Bind(wxEVT_BUTTON, [this, btn](wxCommandEvent& event) {
         if (auto it = std::find(m_pageButtons.begin(), m_pageButtons.end(), btn); it != m_pageButtons.end()) {

@@ -1,5 +1,6 @@
 #include "AxisCtrlButton.hpp"
 #include "Label.hpp"
+#include "StaticBox.hpp"
 #include "libslic3r/libslic3r.h"
 
 #include "slic3r/GUI/Widgets/StateColor.hpp"
@@ -18,9 +19,8 @@
 #include <wx/graphics.h>
 #include "slic3r/GUI/Widgets/StateHandler.hpp"
 
-StateColor blank_bg(StateColor(std::make_pair(wxColour("#FFFFFF"), (int)StateColor::Normal)));
-static const wxColour BUTTON_BG_COL = wxColour("#EEEEEE");
-static const wxColour BUTTON_IN_BG_COL = wxColour("#CECECE");
+static const wxColour BUTTON_BG_COL = wxColour("#DFDFDF");
+static const wxColour BUTTON_IN_BG_COL = wxColour("#D4D4D4");
 
 static const wxColour bd = wxColour(255, 45, 155);
 static const wxColour text_num_color   = wxColour("#898989");
@@ -53,7 +53,7 @@ AxisCtrlButton::AxisCtrlButton(wxWindow *parent, ScalableBitmap &icon, long stly
 	, state_handler(this)
 {
     m_icon = icon;
-	wxWindow::SetBackgroundColour(parent->GetBackgroundColour());
+	wxWindow::SetBackgroundColour(StaticBox::GetParentBackgroundColor(parent));
 
     border_color.append(bd, StateColor::Hovered);
 
@@ -205,8 +205,8 @@ void AxisCtrlButton::render(wxDC& dc)
 	}
 
 	//draw rectangle gap
-	gc->SetPen(blank_bg.colorForStates(StateColor::Normal));
-	gc->SetBrush(blank_bg.colorForStates(StateColor::Normal));
+	gc->SetPen(GetBackgroundColour());
+	gc->SetBrush(GetBackgroundColour());
 	gc->PushState();
 	gc->Rotate(-PI / 4);
 	gc->DrawRectangle(-sqrt2 * size.x / 2, -sqrt2 * gap / 2, sqrt2 * size.x, sqrt2 * gap);

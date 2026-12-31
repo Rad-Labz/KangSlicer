@@ -26,24 +26,10 @@ EVT_PAINT(TabButton::paintEvent)
 
 END_EVENT_TABLE()
 
-static wxColour BORDER_HOVER_COL = wxColour(255, 45, 155);
-
-const static wxColour TAB_BUTTON_BG    = wxColour("#FEFFFF");
-const static wxColour TAB_BUTTON_SEL   = wxColour("#FFC9E4"); // ORCA
-
 TabButton::TabButton()
     : paddingSize(18, 16) // ORCA reduce / match left margin buttons on sidebars
     , text_color(*wxBLACK)
 {
-    background_color = StateColor(
-        std::make_pair(TAB_BUTTON_SEL, (int) StateColor::Checked),
-        std::make_pair(wxColour("#FEFFFF"), (int) StateColor::Hovered),
-        std::make_pair(wxColour("#FEFFFF"), (int) StateColor::Normal));
-
-    border_color = StateColor(
-        std::make_pair(TAB_BUTTON_SEL, (int) StateColor::Checked), // ORCA use same color for border to prevent 1px blank border
-        std::make_pair(BORDER_HOVER_COL, (int) StateColor::Hovered),
-        std::make_pair(wxColour("#FEFFFF"), (int)StateColor::Normal));
 }
 
 TabButton::TabButton(wxWindow *parent, wxString text, ScalableBitmap &bmp, long style, int iconSize)
@@ -56,7 +42,7 @@ bool TabButton::Create(wxWindow *parent, wxString text, ScalableBitmap &bmp, lon
 {
     StaticBox::Create(parent, wxID_ANY, wxDefaultPosition, wxDefaultSize, style);
     newtag_img = ScalableBitmap(this, "monitor_hms_new",7);
-    state_handler.attach({&text_color, &border_color});
+    state_handler.attach(std::vector<StateColor const *>{&text_color});
     state_handler.update_binds();
     //BBS set default font
     SetFont(Label::Body_14);
@@ -93,13 +79,6 @@ const wxSize& TabButton::GetPaddingSize()
 void TabButton::SetTextColor(StateColor const &color)
 {
     text_color = color;
-    state_handler.update_binds();
-    Refresh();
-}
-
-void TabButton::SetBorderColor(StateColor const &color)
-{
-    border_color = color;
     state_handler.update_binds();
     Refresh();
 }
@@ -149,10 +128,6 @@ void TabButton::render(wxDC &dc)
     StaticBox::render(dc);
     int    states = state_handler.states();
     wxSize size   = GetSize();
-
-    dc.SetPen(wxPen(border_color.colorForStates(states)));
-    dc.SetBrush(*wxTRANSPARENT_BRUSH);
-    dc.DrawRectangle(0, 0, size.x, size.y);
 
     // calc content size
     wxSize szIcon;

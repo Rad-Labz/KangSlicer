@@ -6,6 +6,7 @@
 #include <wx/gdicmn.h>
 #include <wx/string.h>
 #include "Label.hpp"
+#include "StateColor.hpp"
 
 
 
@@ -176,8 +177,9 @@ void ProgressBar::doRender(wxDC &dc)
 {
     if (m_step >= m_max) m_step = m_max;
     wxSize size   = GetSize();
-    dc.SetPen(wxPen(m_progress_background_colour, 1));
-    dc.SetBrush(wxBrush(m_progress_background_colour));
+    const wxColour track = StateColor::darkModeColorFor(m_progress_background_colour);
+    dc.SetPen(wxPen(track, 1));
+    dc.SetBrush(wxBrush(track));
     if (m_radius == 0) {
         dc.DrawRectangle(0, 0, size.x, size.y);
     } else {

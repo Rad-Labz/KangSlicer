@@ -13,6 +13,8 @@
 #include <wx/event.h>
 #include <wx/window.h>
 
+class wxDC;
+
 class StaticBox : public wxWindow
 {
 public:
@@ -48,7 +50,18 @@ public:
 
     void SetBackgroundColor2(StateColor const &color);
 
+    // A large rounded card on the page, and a smaller rounded tile for one control on a card.
+    void SetCardStyle();
+    void SetTileStyle();
+
+    // Light mode values; StateColor maps them in dark mode.
+    static wxColour CardColor() { return wxColour("#F1F1F1"); }
+    static wxColour TileColor() { return wxColour("#DFDFDF"); }
+
     static wxColor GetParentBackgroundColor(wxWindow * parent);
+
+    // Rounds a rectangle that is already drawn, by painting its corners in the colour behind it.
+    static void RoundCorners(wxDC &dc, const wxRect &rect, double radius, const wxColour &behind);
 
     void ShowBadge(bool show);
 

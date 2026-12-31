@@ -68,12 +68,12 @@ AMSControl::AMSControl(wxWindow *parent, wxWindowID id, const wxPoint &pos, cons
         parse_object(obj);
     }
 
-    SetBackgroundColour(*wxWHITE);
+    SetBackgroundColour(AMS_CONTROL_DEF_LIB_BK_COLOUR);
     // normal mode
     //Freeze();
     m_sizer_body = new wxBoxSizer(wxVERTICAL);
     m_amswin                 = new wxWindow(this, wxID_ANY);
-    m_amswin->SetBackgroundColour(*wxWHITE);
+    m_amswin->SetBackgroundColour(AMS_CONTROL_DEF_LIB_BK_COLOUR);
     m_amswin->SetSize(wxSize(FromDIP(578), -1));
     m_amswin->SetMinSize(wxSize(FromDIP(578), -1));
 
@@ -86,7 +86,7 @@ AMSControl::AMSControl(wxWindow *parent, wxWindowID id, const wxPoint &pos, cons
     m_panel_prv_left->SetSize(AMS_ITEMS_PANEL_SIZE);
     m_panel_prv_left->SetMinSize(AMS_ITEMS_PANEL_SIZE);
     //m_panel_prv_left->SetBackgroundColour(0x4169E1);
-    m_panel_prv_left->SetBackgroundColour(AMS_CONTROL_DEF_BLOCK_BK_COLOUR);
+    m_panel_prv_left->SetBackgroundColour(AMS_CONTROL_DEF_LIB_BK_COLOUR);
     m_sizer_prv_left = new wxBoxSizer(wxHORIZONTAL);
     m_panel_prv_left->SetSizer(m_sizer_prv_left);
     m_panel_prv_left->Layout();
@@ -98,7 +98,7 @@ AMSControl::AMSControl(wxWindow *parent, wxWindowID id, const wxPoint &pos, cons
     m_panel_prv_right->SetSize(AMS_ITEMS_PANEL_SIZE);
     m_panel_prv_right->SetMinSize(AMS_ITEMS_PANEL_SIZE);
     //m_panel_prv_right->SetBackgroundColour(0x4169E1);
-    m_panel_prv_right->SetBackgroundColour(AMS_CONTROL_DEF_BLOCK_BK_COLOUR);
+    m_panel_prv_right->SetBackgroundColour(AMS_CONTROL_DEF_LIB_BK_COLOUR);
     m_sizer_prv_right = new wxBoxSizer(wxHORIZONTAL);
     m_panel_prv_right->SetSizer(m_sizer_prv_right);
     m_panel_prv_right->Layout();
@@ -121,24 +121,24 @@ AMSControl::AMSControl(wxWindow *parent, wxWindowID id, const wxPoint &pos, cons
     m_sizer_down_road = new wxBoxSizer(wxHORIZONTAL);
 
     m_simplebook_ams_left = new wxSimplebook(m_amswin, wxID_ANY, wxDefaultPosition, AMS_CANS_WINDOW_SIZE, 0);
-    m_simplebook_ams_left->SetBackgroundColour(AMS_CONTROL_DEF_BLOCK_BK_COLOUR);
+    m_simplebook_ams_left->SetBackgroundColour(AMS_CONTROL_DEF_LIB_BK_COLOUR);
     //m_sizer_ams_area_left->Add(m_simplebook_ams_left, 0, wxLEFT | wxRIGHT, FromDIP(5));
     m_sizer_ams_area_left->Add(m_simplebook_ams_left, 0, wxALIGN_CENTER, 0);
 
     m_simplebook_ams_right = new wxSimplebook(m_amswin, wxID_ANY, wxDefaultPosition, AMS_CANS_WINDOW_SIZE, 0);
-    m_simplebook_ams_right->SetBackgroundColour(AMS_CONTROL_DEF_BLOCK_BK_COLOUR);
+    m_simplebook_ams_right->SetBackgroundColour(AMS_CONTROL_DEF_LIB_BK_COLOUR);
     //m_sizer_ams_area_right->Add(m_simplebook_ams_right, 0, wxLEFT | wxRIGHT, FromDIP(5));
     m_sizer_ams_area_right->Add(m_simplebook_ams_right, 0, wxALIGN_CENTER, 0);
 
     m_panel_down_road = new wxPanel(m_amswin, wxID_ANY, wxDefaultPosition, AMS_DOWN_ROAD_SIZE, 0);
-    m_panel_down_road->SetBackgroundColour(AMS_CONTROL_DEF_BLOCK_BK_COLOUR);
+    m_panel_down_road->SetBackgroundColour(AMS_CONTROL_DEF_LIB_BK_COLOUR);
 
     m_down_road = new AMSRoadDownPart(m_panel_down_road, wxID_ANY, wxDefaultPosition, AMS_DOWN_ROAD_SIZE);
     m_sizer_down_road->Add(m_panel_down_road, 0, wxTOP, 0);
 
     // ams mode
     //
-    m_simplebook_ams_right->SetBackgroundColour(AMS_CONTROL_DEF_BLOCK_BK_COLOUR);
+    m_simplebook_ams_right->SetBackgroundColour(AMS_CONTROL_DEF_LIB_BK_COLOUR);
 
 
     m_sizer_ams_area_left->Layout();
@@ -153,8 +153,8 @@ AMSControl::AMSControl(wxWindow *parent, wxWindowID id, const wxPoint &pos, cons
     auto m_panel_option_left    = new wxPanel(m_amswin);
     auto m_panel_option_right   = new wxPanel(m_amswin);
 
-    m_panel_option_left->SetBackgroundColour(*wxWHITE);
-    m_panel_option_right->SetBackgroundColour(*wxWHITE);
+    m_panel_option_left->SetBackgroundColour(AMS_CONTROL_DEF_LIB_BK_COLOUR);
+    m_panel_option_right->SetBackgroundColour(AMS_CONTROL_DEF_LIB_BK_COLOUR);
 
     m_panel_option_left->SetSizer(m_sizer_option_left);
     m_panel_option_right->SetSizer(m_sizer_option_right);
@@ -210,7 +210,7 @@ AMSControl::AMSControl(wxWindow *parent, wxWindowID id, const wxPoint &pos, cons
     if (wxGetApp().app_config->get("language") == "pt_BR") m_button_extruder_feed->SetLabel("Load");
 
     m_button_extruder_back = new Button(m_panel_option_right, _L("Unload"));
-    m_button_auto_refill->SetStyle(ButtonStyle::Regular, ButtonType::Choice);
+    m_button_extruder_back->SetStyle(ButtonStyle::Regular, ButtonType::Choice);
     m_button_extruder_back->EnableTooltipEvenDisabled();
 
     if (wxGetApp().app_config->get("language") == "de_DE") m_button_extruder_back->SetFont(Label::Body_9);

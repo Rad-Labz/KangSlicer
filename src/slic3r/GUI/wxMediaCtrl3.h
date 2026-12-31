@@ -69,6 +69,7 @@ protected:
     DECLARE_EVENT_TABLE()
 
     void paintEvent(wxPaintEvent &evt);
+    void draw_frame(wxDC &dc, const wxSize &size);
 
     wxSize DoGetBestSize() const override;
 

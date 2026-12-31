@@ -94,10 +94,7 @@ class Card : public StaticBox
 public:
     Card(wxWindow* parent, const wxString& title) : StaticBox(parent, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxTAB_TRAVERSAL)
     {
-        SetCornerRadius(FromDIP(22));
-        SetBorderWidth(FromDIP(1));
-        SetBorderColor(wxColour("#EEEEEE"));
-        SetBackgroundColor(wxColour(CARD));
+        SetCardStyle();
         body      = new wxBoxSizer(wxVERTICAL);
         auto* top = new wxBoxSizer(wxVERTICAL);
         header    = new wxBoxSizer(wxHORIZONTAL);

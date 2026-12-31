@@ -7,8 +7,10 @@
 #include <wx/dc.h>
 #include <algorithm>
 #include <cmath>
+#include <memory>
 #include <wx/dcclient.h>
 #include <wx/dcgraph.h>
+#include <wx/graphics.h>
 #include <wx/gdicmn.h>
 #include <wx/peninfobase.h>
 #include <wx/event.h>
@@ -120,6 +122,26 @@ void StaticBox::SetBackgroundColor2(StateColor const &color)
     Refresh();
 }
 
+void StaticBox::SetCardStyle()
+{
+    SetCornerRadius(FromDIP(22));
+    SetBorderWidth(FromDIP(1));
+    SetBorderColor(wxColour("#EEEEEE"));
+    SetBackgroundColor(CardColor());
+}
+
+void StaticBox::SetTileStyle()
+{
+    const wxColour accent("#FF2D9B");
+    SetCornerRadius(FromDIP(14));
+    SetBorderWidth(FromDIP(2));
+    SetBorderColor(StateColor(std::make_pair(TileColor(), (int) StateColor::Disabled), std::make_pair(accent, (int) StateColor::Focused),
+                              std::make_pair(accent, (int) StateColor::Hovered), std::make_pair(TileColor(), (int) StateColor::Normal)));
+    SetBackgroundColor(StateColor(std::make_pair(TileColor(), (int) StateColor::Disabled),
+                                  std::make_pair(wxColour("#D4D4D4"), (int) StateColor::Pressed),
+                                  std::make_pair(TileColor(), (int) StateColor::Normal)));
+}
+
 wxColor StaticBox::GetParentBackgroundColor(wxWindow* parent)
 {
     if (auto box = dynamic_cast<StaticBox*>(parent)) {
@@ -137,6 +159,23 @@ wxColor StaticBox::GetParentBackgroundColor(wxWindow* parent)
     if (parent)
         return parent->GetBackgroundColour();
     return *wxWHITE;
+}
+
+void StaticBox::RoundCorners(wxDC &dc, const wxRect &rect, double radius, const wxColour &behind)
+{
+    std::unique_ptr<wxGraphicsContext> own_gc;
+    wxGraphicsContext *gc = dc.GetGraphicsContext();
+    if (gc == nullptr) {
+        own_gc.reset(wxGraphicsContext::CreateFromUnknownDC(dc));
+        gc = own_gc.get();
+    }
+    if (gc == nullptr)
+        return;
+    wxGraphicsPath corners = gc->CreatePath();
+    corners.AddRectangle(rect.x, rect.y, rect.width, rect.height);
+    corners.AddRoundedRectangle(rect.x, rect.y, rect.width, rect.height, radius);
+    gc->SetBrush(wxBrush(behind));
+    gc->FillPath(corners, wxODDEVEN_RULE);
 }
 
 void StaticBox::ShowBadge(bool show)

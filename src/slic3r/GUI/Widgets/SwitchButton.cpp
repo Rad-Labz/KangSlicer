@@ -565,25 +565,23 @@ void SwitchBoard::render(wxDC &dc)
 
 void SwitchBoard::doRender(wxDC &dc)
 {
-    wxColour disable_color = wxColour(0xCECECE);
+    const wxColour text          = StateColor::darkModeColorFor(wxColour("#262E30"));
+    const wxColour selected      = is_enable ? wxColour(255, 45, 155) : StateColor::darkModeColorFor(wxColour("#CECECE"));
+    const wxColour selected_text = is_enable ? wxColour("#18000D") : text;
+    const double   radius        = GetSize().y / 2.;
 
     dc.SetPen(*wxTRANSPARENT_PEN);
 
-    if (is_enable) {dc.SetBrush(wxBrush(0xeeeeee));
-    } else {dc.SetBrush(disable_color);}
-    dc.DrawRoundedRectangle(0, 0, GetSize().x, GetSize().y, 8);
+    dc.SetBrush(wxBrush(StateColor::darkModeColorFor(wxColour("#DFDFDF"))));
+    dc.DrawRoundedRectangle(0, 0, GetSize().x, GetSize().y, radius);
 
 	/*left*/
     if (switch_left) {
-        is_enable ? dc.SetBrush(wxBrush(wxColour(255, 45, 155))) : dc.SetBrush(disable_color);
-        dc.DrawRoundedRectangle(0, 0, GetSize().x / 2, GetSize().y, 8);
+        dc.SetBrush(wxBrush(selected));
+        dc.DrawRoundedRectangle(0, 0, GetSize().x / 2, GetSize().y, radius);
 	}
 
-    if (switch_left) {
-		dc.SetTextForeground(*wxWHITE);
-    } else {
-        dc.SetTextForeground(0x333333);
-	}
+    dc.SetTextForeground(switch_left ? selected_text : text);
 
     dc.SetFont(::Label::Body_13);
     Slic3r::GUI::WxFontUtils::get_suitable_font_size(0.6 * GetSize().GetHeight(), dc);
@@ -593,17 +591,12 @@ void SwitchBoard::doRender(wxDC &dc)
 
 	/*right*/
     if (switch_right) {
-        if (is_enable) {dc.SetBrush(wxBrush(wxColour(255, 45, 155)));
-        } else {dc.SetBrush(disable_color);}
-        dc.DrawRoundedRectangle(GetSize().x / 2, 0, GetSize().x / 2, GetSize().y, 8);
+        dc.SetBrush(wxBrush(selected));
+        dc.DrawRoundedRectangle(GetSize().x / 2, 0, GetSize().x / 2, GetSize().y, radius);
 	}
 
     auto right_txt_size = dc.GetTextExtent(rightLabel);
-    if (switch_right) {
-        dc.SetTextForeground(*wxWHITE);
-    } else {
-        dc.SetTextForeground(0x333333);
-    }
+    dc.SetTextForeground(switch_right ? selected_text : text);
     dc.DrawText(rightLabel, wxPoint((GetSize().x / 2 - right_txt_size.x) / 2 + GetSize().x / 2, (GetSize().y - right_txt_size.y) / 2));
 
 }

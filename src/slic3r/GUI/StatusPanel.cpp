@@ -138,18 +138,10 @@ static const int default_champer_temp_min = 20;
 static const int default_champer_temp_max = 60;
 
 /* colors */
-static const wxColour STATUS_PANEL_BG     = wxColour(238, 238, 238);
-static const wxColour STATUS_TITLE_BG     = wxColour(248, 248, 248);
-static const wxColour STATIC_BOX_LINE_COL = wxColour(238, 238, 238);
+static const wxColour STATUS_PANEL_BG     = wxColour(255, 255, 255);
 
-static const wxColour BUTTON_NORMAL1_COL = wxColour(238, 238, 238);
-static const wxColour BUTTON_NORMAL2_COL = wxColour(206, 206, 206);
-static const wxColour BUTTON_PRESS_COL   = wxColour(172, 172, 172);
-static const wxColour BUTTON_HOVER_COL   = wxColour(255, 45, 155);
-
-static const wxColour DISCONNECT_TEXT_COL = wxColour(171, 172, 172);
+static const wxColour DISCONNECT_TEXT_COL = wxColour(172, 172, 172);
 static const wxColour NORMAL_TEXT_COL     = wxColour(48,58,60);
-static const wxColour NORMAL_FAN_TEXT_COL = wxColour(107, 107, 107);
 static const wxColour WARNING_INFO_BG_COL = wxColour(255, 111, 0);
 static const wxColour STAGE_TEXT_COL      = wxColour(255, 45, 155);
 
@@ -159,7 +151,6 @@ static const wxColour GROUP_STATIC_LINE_COL = wxColour(206, 206, 206);
 static const wxFont PAGE_TITLE_FONT  = Label::Body_14;
 //static const wxFont GROUP_TITLE_FONT = Label::sysFont(17);
 
-static wxColour PAGE_TITLE_FONT_COL  = wxColour(107, 107, 107);
 static wxColour GROUP_TITLE_FONT_COL = wxColour(172, 172, 172);
 static wxColour TEXT_LIGHT_FONT_COL  = wxColour(107, 107, 107);
 
@@ -169,29 +160,59 @@ static wxImage fail_image;
 /* size */
 #define PAGE_TITLE_HEIGHT FromDIP(36)
 #define PAGE_TITLE_TEXT_WIDTH FromDIP(200)
-#define PAGE_TITLE_LEFT_MARGIN FromDIP(17)
 #define GROUP_TITLE_LEFT_MARGIN FromDIP(15)
 #define GROUP_TITLE_LINE_MARGIN FromDIP(11)
 #define GROUP_TITLE_RIGHT_MARGIN FromDIP(15)
 
 #define NORMAL_SPACING FromDIP(5)
-#define PAGE_SPACING FromDIP(10)
-#define PAGE_MIN_WIDTH FromDIP(574)
-#define PROGRESSBAR_HEIGHT FromDIP(8)
+#define PAGE_SPACING FromDIP(16)
+#define PAGE_MIN_WIDTH FromDIP(520)
+#define PROGRESSBAR_HEIGHT FromDIP(14)
+#define CARD_PADDING FromDIP(18)
+#define CONTROL_CARD_WIDTH FromDIP(622)
+#define TILE_SPACING FromDIP(8)
 
 #define SWITCH_BUTTON_SIZE (wxSize(FromDIP(40), -1))
 #define TASK_THUMBNAIL_SIZE (wxSize(FromDIP(120), FromDIP(120)))
 #define TASK_BUTTON_SIZE (wxSize(FromDIP(48), FromDIP(24)))
 #define TASK_BUTTON_SIZE2 (wxSize(-1, FromDIP(24)))
 #define Z_BUTTON_SIZE (wxSize(FromDIP(44), FromDIP(40)))
-#define MISC_BUTTON_PANEL_SIZE (wxSize(FromDIP(136), FromDIP(55)))
-#define MISC_BUTTON_1FAN_SIZE (wxSize(FromDIP(132), FromDIP(51)))
-#define MISC_BUTTON_2FAN_SIZE (wxSize(FromDIP(66), FromDIP(51)))
-#define MISC_BUTTON_3FAN_SIZE (wxSize(FromDIP(44), FromDIP(51)))
-#define TEMP_CTRL_MIN_SIZE_ALIGN_ONE_ICON (wxSize(FromDIP(125), FromDIP(52)))
-#define TEMP_CTRL_MIN_SIZE_ALIGN_TWO_ICON (wxSize(FromDIP(145), FromDIP(48)))
-#define AXIS_MIN_SIZE (wxSize(FromDIP(258), FromDIP(258)))
+#define TEMP_TILE_SIZE (wxSize(FromDIP(156), FromDIP(50)))
+#define MISC_TILE_SIZE (wxSize(FromDIP(74), FromDIP(58)))
+#define AXIS_MIN_SIZE (wxSize(FromDIP(226), FromDIP(226)))
 #define EXTRUDER_IMAGE_SIZE (wxSize(FromDIP(48), FromDIP(76)))
+
+// The title in the row at the top of a card.
+static ::Label* create_card_title(wxWindow* row, const wxString& text)
+{
+    row->SetBackgroundColour(StaticBox::CardColor());
+    return new ::Label(row, ::Label::Head_16, text);
+}
+
+// The card of the camera. It takes the free height of the page, but ends where the picture ends.
+class CameraCard : public StaticBox
+{
+public:
+    explicit CameraCard(wxWindow* parent) : StaticBox(parent, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxTAB_TRAVERSAL) { SetCardStyle(); }
+
+    void set_picture(wxWindow* picture) { m_picture = picture; }
+
+    // Also called when wxMediaCtrl_OnSize() has limited the height of the picture to its aspect ratio.
+    bool Layout() override
+    {
+        int limit = -1;
+        if (m_picture && m_picture->IsShown() && m_picture->GetMaxHeight() > 0)
+            limit = GetSizer()->GetMinSize().y + std::max(0, m_picture->GetMaxHeight() - m_picture->GetMinHeight());
+        if (limit != GetMaxHeight()) {
+            SetMaxSize(wxSize(-1, limit));
+            CallAfter([this] { GetParent()->Layout(); });
+        }
+        return StaticBox::Layout();
+    }
+
+private:
+    wxWindow* m_picture{nullptr};
+};
 
 static void market_model_scoring_page(int design_id)
 {
@@ -222,7 +243,7 @@ Description:Extruder
 ExtruderImage::ExtruderImage(wxWindow* parent, wxWindowID id, int nozzle_num, const wxPoint& pos, const wxSize& size)
 {
     wxWindow::Create(parent, id, pos, wxSize(FromDIP(45), FromDIP(112)));
-    SetBackgroundColour(*wxWHITE);
+    SetBackgroundColour(StaticBox::CardColor());
     m_nozzle_num = nozzle_num;
     SetSize(wxSize(FromDIP(45), FromDIP(112)));
     SetMinSize(wxSize(FromDIP(45), FromDIP(112)));
@@ -569,12 +590,18 @@ void ExtruderSwithingStatus::on_retry(wxCommandEvent &event)
 }
 
 PrintingTaskPanel::PrintingTaskPanel(wxWindow* parent, PrintingTaskType type)
-    : wxPanel(parent, wxID_ANY,wxDefaultPosition, wxDefaultSize, wxTAB_TRAVERSAL)
+    : StaticBox(parent, wxID_ANY,wxDefaultPosition, wxDefaultSize, wxTAB_TRAVERSAL)
 {
     m_type = type;
     m_question_button = nullptr;
+    if (m_type == CALIBRATION) {
+        SetCornerRadius(0);
+        SetBorderWidth(0);
+        SetBackgroundColor(*wxWHITE);
+    } else {
+        SetCardStyle();
+    }
     create_panel(this);
-    SetBackgroundColour(*wxWHITE);
     m_bitmap_background = ScalableBitmap(this, "thumbnail_grid", m_bitmap_thumbnail->GetSize().y);
 
     m_bitmap_thumbnail->Bind(wxEVT_PAINT, &PrintingTaskPanel::paint, this);
@@ -590,18 +617,15 @@ PrintingTaskPanel::~PrintingTaskPanel()
 
 void PrintingTaskPanel::create_panel(wxWindow* parent)
 {
+    const wxColour background = m_type == CALIBRATION ? *wxWHITE : CardColor();
+
     wxBoxSizer *sizer                 = new wxBoxSizer(wxVERTICAL);
     wxBoxSizer *bSizer_printing_title = new wxBoxSizer(wxHORIZONTAL);
 
-    m_panel_printing_title = new wxPanel(parent, wxID_ANY, wxDefaultPosition, wxSize(-1, PAGE_TITLE_HEIGHT), wxTAB_TRAVERSAL);
-    m_panel_printing_title->SetBackgroundColour(STATUS_TITLE_BG);
+    m_panel_printing_title = new wxPanel(parent, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxTAB_TRAVERSAL);
+    m_staticText_printing = create_card_title(m_panel_printing_title, _L("Printing progress"));
 
-    m_staticText_printing = new wxStaticText(m_panel_printing_title, wxID_ANY ,_L("Printing progress"));
-    m_staticText_printing->Wrap(-1);
-    //m_staticText_printing->SetFont(PAGE_TITLE_FONT);
-    m_staticText_printing->SetForegroundColour(PAGE_TITLE_FONT_COL);
-
-    bSizer_printing_title->Add(m_staticText_printing, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, PAGE_TITLE_LEFT_MARGIN);
+    bSizer_printing_title->Add(m_staticText_printing, 0, wxALIGN_CENTER_VERTICAL);
     bSizer_printing_title->Add(0, 0, 1, wxEXPAND, 0);
 
     m_panel_printing_title->SetSizer(bSizer_printing_title);
@@ -616,17 +640,13 @@ void PrintingTaskPanel::create_panel(wxWindow* parent)
     wxBoxSizer *bSizer_task_name = new wxBoxSizer(wxVERTICAL);
     wxBoxSizer *bSizer_task_name_hor = new wxBoxSizer(wxHORIZONTAL);
     wxPanel*    task_name_panel      = new wxPanel(parent);
-    task_name_panel->SetBackgroundColour(*wxWHITE);
+    task_name_panel->SetBackgroundColour(background);
 
     m_staticText_subtask_value = new wxStaticText(task_name_panel, wxID_ANY, _L("N/A"), wxDefaultPosition, wxDefaultSize, wxALIGN_LEFT | wxST_ELLIPSIZE_END);
     m_staticText_subtask_value->SetMaxSize(wxSize(FromDIP(600), -1));
     m_staticText_subtask_value->Wrap(-1);
-    #ifdef __WXOSX_MAC__
-    m_staticText_subtask_value->SetFont(::Label::Body_13);
-    #else
-    m_staticText_subtask_value->SetFont(wxFont(13, wxFONTFAMILY_DEFAULT, wxFONTSTYLE_NORMAL, wxFONTWEIGHT_NORMAL, false, wxT("HarmonyOS Sans SC")));
-    #endif
-    m_staticText_subtask_value->SetForegroundColour(wxColour(44, 44, 46));
+    m_staticText_subtask_value->SetFont(::Label::Head_14);
+    m_staticText_subtask_value->SetForegroundColour(wxColour("#262E30"));
 
     m_bitmap_static_use_time = new wxStaticBitmap(task_name_panel, wxID_ANY, m_bitmap_use_time.bmp(), wxDefaultPosition, wxSize(FromDIP(16), FromDIP(16)));
 
@@ -661,6 +681,7 @@ void PrintingTaskPanel::create_panel(wxWindow* parent)
 
 
     m_staticText_profile_value = new wxStaticText(parent, wxID_ANY, "", wxDefaultPosition, wxDefaultSize, wxALIGN_LEFT | wxST_ELLIPSIZE_END);
+    m_staticText_profile_value->SetBackgroundColour(background);
     m_staticText_profile_value->Wrap(-1);
 #ifdef __WXOSX_MAC__
     m_staticText_profile_value->SetFont(::Label::Body_11);
@@ -671,74 +692,36 @@ void PrintingTaskPanel::create_panel(wxWindow* parent)
     m_staticText_profile_value->SetForegroundColour(0x6B6B6B);
 
     auto progress_lr_panel = new wxPanel(parent, wxID_ANY);
-    progress_lr_panel->SetBackgroundColour(*wxWHITE);
+    progress_lr_panel->SetBackgroundColour(background);
 
     m_gauge_progress = new ProgressBar(progress_lr_panel, wxID_ANY, 100, wxDefaultPosition, wxDefaultSize);
     m_gauge_progress->SetValue(0);
     m_gauge_progress->SetHeight(PROGRESSBAR_HEIGHT);
 
-    wxBoxSizer *bSizer_task_btn = new wxBoxSizer(wxHORIZONTAL);
-
-    bSizer_task_btn->Add(FromDIP(10), 0, 0);
-
-    StateColor white_bg(std::pair<wxColour, int>(wxColour(255, 255, 255), StateColor::Disabled), std::pair<wxColour, int>(wxColour(255, 255, 255), StateColor::Pressed),
-                          std::pair<wxColour, int>(wxColour(255, 255, 255), StateColor::Hovered), std::pair<wxColour, int>(wxColour(255, 255, 255), StateColor::Enabled),
-                          std::pair<wxColour, int>(wxColour(255, 255, 255), StateColor::Normal));
-
     m_button_partskip = new Button(progress_lr_panel, wxEmptyString, "print_control_partskip_disable", 0, 16, wxID_ANY); // ORCA match icon size
     m_button_partskip->Enable(false);
     m_button_partskip->Hide();
-    m_button_partskip->SetBackgroundColor(white_bg);
     m_button_partskip->SetIcon("print_control_partskip_disable");
-    m_button_partskip->SetBorderColor(*wxWHITE);
-    m_button_partskip->SetFont(Label::Body_12);
-    m_button_partskip->SetCornerRadius(0);
     m_button_partskip->SetToolTip(_L("Parts Skip"));
     m_button_partskip->Bind(wxEVT_ENTER_WINDOW, [this](auto &e) { m_button_partskip->SetIcon("print_control_partskip_hover"); });
     m_button_partskip->Bind(wxEVT_LEAVE_WINDOW, [this](auto &e) { m_button_partskip->SetIcon("print_control_partskip"); });
 
-    m_button_pause_resume = new ScalableButton(progress_lr_panel, wxID_ANY, "print_control_pause", wxEmptyString, wxDefaultSize, wxDefaultPosition, wxBU_EXACTFIT | wxNO_BORDER,true);
+    m_button_pause_resume = new Button(progress_lr_panel, _L_CONTEXT("Pause", "Verb"));
+    m_button_abort        = new Button(progress_lr_panel, _L("Stop"));
 
-    m_button_pause_resume->Bind(wxEVT_ENTER_WINDOW, [this](auto &e) {
-        if (m_button_pause_resume->GetToolTipText() == _L_CONTEXT("Pause", "Verb")) {
-            m_button_pause_resume->SetBitmap_("print_control_pause_hover");
-        }
+    m_button_partskip->SetStyle(ButtonStyle::Regular, ButtonType::Choice);
+    m_button_pause_resume->SetStyle(ButtonStyle::Regular, ButtonType::Choice);
+    m_button_abort->SetStyle(ButtonStyle::Alert, ButtonType::Choice);
+    for (Button *button : {m_button_partskip, m_button_pause_resume, m_button_abort})
+        button->SetMinSize(TASK_BUTTON_SIZE);
 
-        if (m_button_pause_resume->GetToolTipText() == _L("Resume")) {
-            m_button_pause_resume->SetBitmap_("print_control_resume_hover");
-        }
-    });
-
-    m_button_pause_resume->Bind(wxEVT_LEAVE_WINDOW, [this](auto &e) {
-        auto        buf = m_button_pause_resume->GetClientData();
-        if (m_button_pause_resume->GetToolTipText() == _L_CONTEXT("Pause", "Verb")) {
-            m_button_pause_resume->SetBitmap_("print_control_pause");
-        }
-
-        if (m_button_pause_resume->GetToolTipText() == _L("Resume")) {
-            m_button_pause_resume->SetBitmap_("print_control_resume");
-        }
-    });
-
-    m_button_abort = new ScalableButton(progress_lr_panel, wxID_ANY, "print_control_stop", wxEmptyString, wxDefaultSize, wxDefaultPosition, wxBU_EXACTFIT | wxNO_BORDER, true);
-    m_button_abort->SetToolTip(_L("Stop"));
-
-    m_button_abort->Bind(wxEVT_ENTER_WINDOW, [this](auto &e) {
-        m_button_abort->SetBitmap_("print_control_stop_hover");
-    });
-
-    m_button_abort->Bind(wxEVT_LEAVE_WINDOW, [this](auto &e) {
-        m_button_abort->SetBitmap_("print_control_stop"); }
-    );
-
-    wxBoxSizer *bSizer_buttons = new wxBoxSizer(wxHORIZONTAL);
     wxBoxSizer *bSizer_text = new wxBoxSizer(wxHORIZONTAL);
     wxBoxSizer *bSizer_finish_time = new wxBoxSizer(wxHORIZONTAL);
     wxPanel* penel_text = new wxPanel(progress_lr_panel);
     wxPanel* penel_finish_time = new wxPanel(progress_lr_panel);
 
-    penel_text->SetBackgroundColour(*wxWHITE);
-    penel_finish_time->SetBackgroundColour(*wxWHITE);
+    penel_text->SetBackgroundColour(background);
+    penel_finish_time->SetBackgroundColour(background);
 
     wxBoxSizer *sizer_percent = new wxBoxSizer(wxVERTICAL);
     sizer_percent->Add(0, 0, 1, wxEXPAND, 0);
@@ -768,11 +751,11 @@ void PrintingTaskPanel::create_panel(wxWindow* parent)
 
     m_staticText_progress_left = new wxStaticText(penel_text, wxID_ANY, _L("N/A"), wxDefaultPosition, wxDefaultSize, 0);
     m_staticText_progress_left->Wrap(-1);
-    m_staticText_progress_left->SetFont(wxFont(12, wxFONTFAMILY_DEFAULT, wxFONTSTYLE_NORMAL, wxFONTWEIGHT_NORMAL, false, wxT("HarmonyOS Sans SC")));
+    m_staticText_progress_left->SetFont(::Label::Body_13);
     m_staticText_progress_left->SetForegroundColour(wxColour(146, 146, 146));
 
     m_staticText_layers = new wxStaticText(penel_text, wxID_ANY, _L("Layer: N/A"));
-    m_staticText_layers->SetFont(wxFont(12, wxFONTFAMILY_DEFAULT, wxFONTSTYLE_NORMAL, wxFONTWEIGHT_NORMAL, false, wxT("HarmonyOS Sans SC")));
+    m_staticText_layers->SetFont(::Label::Body_13);
     m_staticText_layers->SetForegroundColour(wxColour(146, 146, 146));
     m_staticText_layers->Hide();
 
@@ -784,7 +767,7 @@ void PrintingTaskPanel::create_panel(wxWindow* parent)
     bSizer_text->Add(m_staticText_progress_left, 0, wxALIGN_CENTER_VERTICAL | wxALL, 0);
 
     m_printing_stage_panel = new wxPanel(penel_finish_time);
-    m_printing_stage_panel->SetBackgroundColour(*wxWHITE);
+    m_printing_stage_panel->SetBackgroundColour(background);
     wxBoxSizer *printingstage_vertical_sizer = new wxBoxSizer(wxVERTICAL);
     wxBoxSizer *printingstage_horizontal_sizer = new wxBoxSizer(wxHORIZONTAL);
 
@@ -840,7 +823,7 @@ void PrintingTaskPanel::create_panel(wxWindow* parent)
     // Create question button
     m_question_button = new ScalableButton(m_printing_stage_panel, wxID_ANY, "thermal_question", wxEmptyString, wxDefaultSize, wxDefaultPosition, wxBU_EXACTFIT | wxNO_BORDER, true);
     m_question_button->SetToolTip(_L("Click to view thermal preconditioning explanation"));
-    m_question_button->SetBackgroundColour(wxColour(255, 255, 255));
+    m_question_button->SetBackgroundColour(background);
     m_question_button->Hide(); // Hide by default
     m_question_button->Bind(wxEVT_LEFT_UP, &PrintingTaskPanel::on_stage_clicked, this);
     m_question_button->Bind(wxEVT_ENTER_WINDOW, [this](wxMouseEvent &event) {
@@ -871,8 +854,7 @@ void PrintingTaskPanel::create_panel(wxWindow* parent)
     // Orca: display the end time of the print
     m_staticText_progress_end = new wxStaticText(penel_finish_time, wxID_ANY, _L("N/A"), wxDefaultPosition, wxDefaultSize, 0);
     m_staticText_progress_end->Wrap(-1);
-    m_staticText_progress_end->SetFont(
-        wxFont(12, wxFONTFAMILY_DEFAULT, wxFONTSTYLE_NORMAL, wxFONTWEIGHT_NORMAL, false, wxT("HarmonyOS Sans SC")));
+    m_staticText_progress_end->SetFont(::Label::Body_13);
     m_staticText_progress_end->SetForegroundColour(wxColour(146, 146, 146));
     bSizer_finish_time->Add(m_printing_stage_panel, 0, wxALIGN_LEFT | wxALIGN_CENTER_VERTICAL, 0);
     bSizer_finish_time->Add(0, 0, 1, wxEXPAND, 0);
@@ -881,7 +863,7 @@ void PrintingTaskPanel::create_panel(wxWindow* parent)
     penel_finish_time->SetSizer(bSizer_finish_time);
     penel_finish_time->Layout();
 
-    auto progress_lr_sizer = new wxBoxSizer(wxHORIZONTAL);
+    auto progress_lr_sizer = new wxBoxSizer(wxVERTICAL);
     auto progress_left_sizer = new wxBoxSizer(wxVERTICAL);
     auto progress_right_sizer = new wxBoxSizer(wxHORIZONTAL);
 
@@ -892,33 +874,25 @@ void PrintingTaskPanel::create_panel(wxWindow* parent)
     progress_left_sizer->Add(penel_finish_time, 0, wxEXPAND |wxALL, 0);
     // progress_left_sizer->SetMaxSize(wxSize(FromDIP(600), -1));
 
-    progress_right_sizer->Add(0, 0, 0, wxEXPAND | wxLEFT, FromDIP(18));
-    progress_right_sizer->Add(m_button_partskip, 0, wxALL | wxALIGN_CENTER_VERTICAL, FromDIP(0));//5
-    progress_right_sizer->Add(0, 0, 0, wxEXPAND | wxLEFT, FromDIP(18));
-    progress_right_sizer->Add(m_button_pause_resume, 0, wxALL | wxALIGN_CENTER_VERTICAL, FromDIP(0));
-    progress_right_sizer->Add(0, 0, 0, wxEXPAND | wxLEFT, FromDIP(18));
-    progress_right_sizer->Add(m_button_abort, 0, wxALL | wxALIGN_CENTER_VERTICAL, FromDIP(0));
-    progress_right_sizer->Add(0, 0, 0, wxEXPAND | wxLEFT, FromDIP(18));
+    for (Button *button : {m_button_pause_resume, m_button_abort, m_button_partskip})
+        progress_right_sizer->Add(button, 0, wxRIGHT, TILE_SPACING);
 
-    progress_lr_sizer->Add(progress_left_sizer, 1,   wxEXPAND | wxALL, 0);
-    progress_lr_sizer->Add(progress_right_sizer, 0,  wxEXPAND | wxALL , 0);
+    progress_lr_sizer->Add(progress_left_sizer, 0, wxEXPAND);
+    progress_lr_sizer->Add(progress_right_sizer, 0, wxTOP, FromDIP(12));
 
     progress_lr_panel->SetSizer(progress_lr_sizer);
-    progress_lr_panel->SetMaxSize(wxSize(FromDIP(720), -1));
 
     progress_lr_panel->Layout();
     progress_lr_panel->Fit();
 
-    bSizer_subtask_info->Add(0, 0, 0, wxEXPAND | wxTOP, FromDIP(14));
-    bSizer_subtask_info->Add(bSizer_task_name, 0, wxEXPAND|wxRIGHT, FromDIP(18));
+    bSizer_subtask_info->Add(bSizer_task_name, 0, wxEXPAND);
     bSizer_subtask_info->Add(m_staticText_profile_value, 0, wxEXPAND | wxTOP, FromDIP(5));
     bSizer_subtask_info->Add(progress_lr_panel, 0, wxEXPAND | wxTOP, FromDIP(5));
 
     m_printing_sizer = new wxBoxSizer(wxHORIZONTAL);
     m_printing_sizer->SetMinSize(wxSize(PAGE_MIN_WIDTH, -1));
-    m_printing_sizer->Add(m_bitmap_thumbnail, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT | wxLEFT, FromDIP(12));
-    m_printing_sizer->Add(FromDIP(8), 0, 0, wxEXPAND, 0);
-    m_printing_sizer->Add(bSizer_subtask_info, 1, wxALL | wxEXPAND, 0);
+    m_printing_sizer->Add(m_bitmap_thumbnail, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, CARD_PADDING);
+    m_printing_sizer->Add(bSizer_subtask_info, 1, wxALIGN_CENTER_VERTICAL);
 
     m_staticline = new wxPanel( parent, wxID_ANY);
     m_staticline->SetBackgroundColour(wxColour(238,238,238));
@@ -926,39 +900,36 @@ void PrintingTaskPanel::create_panel(wxWindow* parent)
     m_staticline->Hide();
 
     m_panel_error_txt = new wxPanel(parent, wxID_ANY);
-    m_panel_error_txt->SetBackgroundColour(*wxWHITE);
+    m_panel_error_txt->SetBackgroundColour(background);
 
     wxBoxSizer *static_text_sizer = new wxBoxSizer(wxHORIZONTAL);
 
     m_error_text = new Label(m_panel_error_txt, "", LB_AUTO_WRAP);
-    m_error_text->SetForegroundColour(wxColour(255, 0, 0));
-    static_text_sizer->Add(m_error_text, 1, wxEXPAND | wxLEFT, FromDIP(17));
+    m_error_text->SetForegroundColour(wxColour("#E14747"));
+    static_text_sizer->Add(m_error_text, 1, wxEXPAND);
 
     m_button_clean = new Button(m_panel_error_txt, _L("Clear"));
     m_button_clean->SetStyle(ButtonStyle::Regular, ButtonType::Window);
 
     static_text_sizer->Add( FromDIP(10), 0, 0, 0, 0 );
-    static_text_sizer->Add(m_button_clean, 0, wxALIGN_CENTRE_VERTICAL|wxRIGHT, FromDIP(5));
+    static_text_sizer->Add(m_button_clean, 0, wxALIGN_CENTRE_VERTICAL);
 
     m_panel_error_txt->SetSizer(static_text_sizer);
     m_panel_error_txt->Hide();
 
-    sizer->Add(m_panel_printing_title, 0, wxEXPAND | wxALL, 0);
-    sizer->Add(0, FromDIP(12), 0);
-    sizer->Add(m_printing_sizer, 0, wxEXPAND | wxALL, 0);
-    sizer->Add(0, 0, 0, wxTOP, FromDIP(15));
-    sizer->Add(m_staticline, 0, wxEXPAND | wxALL, FromDIP(10));
-    sizer->Add(m_panel_error_txt, 0, wxEXPAND | wxALL, 0);
-    sizer->Add(0, FromDIP(12), 0);
+    const int gap = FromDIP(14);
+    sizer->Add(m_panel_printing_title, 0, wxEXPAND | wxBOTTOM, gap);
+    sizer->Add(m_printing_sizer, 0, wxEXPAND);
+    sizer->Add(m_staticline, 0, wxEXPAND | wxTOP, gap);
+    sizer->Add(m_panel_error_txt, 0, wxEXPAND | wxTOP, gap);
 
     m_score_staticline = new wxPanel(parent, wxID_ANY);
     m_score_staticline->SetBackgroundColour(wxColour(238, 238, 238));
     m_score_staticline->Layout();
     m_score_staticline->Hide();
-    sizer->Add(0, 0, 0, wxTOP, FromDIP(15));
-    sizer->Add(m_score_staticline, 0, wxEXPAND | wxALL, FromDIP(10));
+    sizer->Add(m_score_staticline, 0, wxEXPAND | wxTOP, gap);
     m_request_failed_panel    = new wxPanel(parent, wxID_ANY);
-    m_request_failed_panel->SetBackgroundColour(*wxWHITE);
+    m_request_failed_panel->SetBackgroundColour(background);
     wxBoxSizer *static_request_failed_panel_sizer = new wxBoxSizer(wxHORIZONTAL);
     m_request_failed_info = new wxStaticText(m_request_failed_panel, wxID_ANY, _L("You have completed printing the mall model,\nbut synchronizing rating information has failed."), wxDefaultPosition, wxDefaultSize, 0);
     m_request_failed_info->Wrap(-1);
@@ -973,11 +944,11 @@ void PrintingTaskPanel::create_panel(wxWindow* parent)
     static_request_failed_panel_sizer->Add(m_button_market_retry, 0, wxEXPAND | wxALL, FromDIP(10));
     m_request_failed_panel->SetSizer(static_request_failed_panel_sizer);
     m_request_failed_panel->Hide();
-    sizer->Add(m_request_failed_panel, 0, wxEXPAND | wxALL, FromDIP(10));
+    sizer->Add(m_request_failed_panel, 0, wxEXPAND | wxTOP, gap);
 
 
     m_score_subtask_info = new wxPanel(parent, wxID_ANY);
-    m_score_subtask_info->SetBackgroundColour(*wxWHITE);
+    m_score_subtask_info->SetBackgroundColour(background);
 
     wxBoxSizer *  static_score_sizer = new wxBoxSizer(wxVERTICAL);
     wxStaticText *static_score_text  = new wxStaticText(m_score_subtask_info, wxID_ANY, _L("How do you like this printing file?"), wxDefaultPosition, wxDefaultSize, 0);
@@ -1029,8 +1000,7 @@ void PrintingTaskPanel::create_panel(wxWindow* parent)
     m_score_subtask_info->Layout();
     m_score_subtask_info->Hide();
 
-    sizer->Add(m_score_subtask_info, 0, wxEXPAND | wxALL, 0);
-    sizer->Add(0, FromDIP(12), 0);
+    sizer->Add(m_score_subtask_info, 0, wxEXPAND | wxTOP, gap);
 
     if (m_type == CALIBRATION) {
         m_panel_printing_title->Hide();
@@ -1039,7 +1009,9 @@ void PrintingTaskPanel::create_panel(wxWindow* parent)
         m_staticText_profile_value->Hide();
     }
 
-    parent->SetSizer(sizer);
+    auto *padded_sizer = new wxBoxSizer(wxVERTICAL);
+    padded_sizer->Add(sizer, 0, wxEXPAND | wxALL, m_type == CALIBRATION ? 0 : CARD_PADDING);
+    parent->SetSizer(padded_sizer);
     parent->Layout();
     parent->Fit();
 }
@@ -1064,8 +1036,10 @@ void PrintingTaskPanel::paint(wxPaintEvent&)
 
     if (m_plate_index >= 0) {
         wxString plate_id_str = wxString::Format("%d", m_plate_index);
-        dc.DrawText(plate_id_str, wxPoint(4, 4));
+        dc.DrawText(plate_id_str, wxPoint(FromDIP(8), FromDIP(6)));
     }
+
+    RoundCorners(dc, m_bitmap_thumbnail->GetClientSize(), FromDIP(14), GetParentBackgroundColor(this));
 }
 
 void PrintingTaskPanel::set_has_reted_text(bool has_rated)
@@ -1081,13 +1055,15 @@ void PrintingTaskPanel::set_has_reted_text(bool has_rated)
 
 void PrintingTaskPanel::msw_rescale()
 {
-    m_panel_printing_title->SetSize(wxSize(-1, FromDIP(PAGE_TITLE_HEIGHT)));
+    if (m_type != CALIBRATION)
+        SetCardStyle();
     m_printing_sizer->SetMinSize(wxSize(PAGE_MIN_WIDTH, -1));
-    //m_staticText_printing->SetMinSize(wxSize(PAGE_TITLE_TEXT_WIDTH, PAGE_TITLE_HEIGHT));
     m_gauge_progress->SetHeight(PROGRESSBAR_HEIGHT);
     m_gauge_progress->Rescale();
-    m_button_pause_resume->msw_rescale();
-    m_button_abort->msw_rescale();
+    for (Button *button : {m_button_partskip, m_button_pause_resume, m_button_abort}) {
+        button->Rescale();
+        button->SetMinSize(TASK_BUTTON_SIZE);
+    }
     m_bitmap_thumbnail->SetSize(TASK_THUMBNAIL_SIZE);
 }
 
@@ -1147,39 +1123,17 @@ void PrintingTaskPanel::enable_partskip_button(MachineObject* obj, bool enable)
 
 void PrintingTaskPanel::enable_pause_resume_button(bool enable, std::string type)
 {
-    if (!enable) {
-        m_button_pause_resume->Enable(false);
-
-        if (type == "pause_disable") {
-            m_button_pause_resume->SetBitmap_("print_control_pause_disable");
-        }
-        else if (type == "resume_disable") {
-            m_button_pause_resume->SetBitmap_("print_control_resume_disable");
-        }
+    const wxString label = enable && type == "resume" ? _L("Resume") : _L_CONTEXT("Pause", "Verb");
+    if (m_button_pause_resume->GetLabel() != label) {
+        m_button_pause_resume->SetLabel(label);
+        m_button_pause_resume->GetParent()->Layout();
     }
-    else {
-        m_button_pause_resume->Enable(true);
-        if (type == "resume") {
-        m_button_pause_resume->SetBitmap_("print_control_resume");
-        if (m_button_pause_resume->GetToolTipText() != _L("Resume")) { m_button_pause_resume->SetToolTip(_L("Resume")); }
-        }
-        else if (type == "pause") {
-        m_button_pause_resume->SetBitmap_("print_control_pause");
-        if (m_button_pause_resume->GetToolTipText() != _L_CONTEXT("Pause", "Verb")) { m_button_pause_resume->SetToolTip(_L_CONTEXT("Pause", "Verb")); }
-        }
-    }
+    m_button_pause_resume->Enable(enable);
 }
 
 void PrintingTaskPanel::enable_abort_button(bool enable)
 {
-    if (!enable) {
-        m_button_abort->Enable(false);
-        m_button_abort->SetBitmap_("print_control_stop_disable");
-    }
-    else {
-        m_button_abort->Enable(true);
-        m_button_abort->SetBitmap_("print_control_stop");
-    }
+    m_button_abort->Enable(enable);
 }
 
 void PrintingTaskPanel::update_subtask_name(wxString name)
@@ -1387,7 +1341,7 @@ StatusBasePanel::StatusBasePanel(wxWindow *parent, wxWindowID id, const wxPoint 
 
     init_bitmaps();
 
-    this->SetBackgroundColour(wxColour(0xEE, 0xEE, 0xEE));
+    this->SetBackgroundColour(STATUS_PANEL_BG);
 
     wxBoxSizer *bSizer_status = new wxBoxSizer(wxVERTICAL);
 
@@ -1520,18 +1474,18 @@ void StatusBasePanel::init_bitmaps()
 wxBoxSizer *StatusBasePanel::create_monitoring_page()
 {
     wxBoxSizer *sizer = new wxBoxSizer(wxVERTICAL);
+    wxBoxSizer *card_sizer = new wxBoxSizer(wxVERTICAL);
 
-    m_panel_monitoring_title = new wxPanel(this, wxID_ANY, wxDefaultPosition, wxSize(-1, PAGE_TITLE_HEIGHT), wxTAB_TRAVERSAL);
-    m_panel_monitoring_title->SetBackgroundColour(STATUS_TITLE_BG);
+    m_camera_card = new CameraCard(this);
+    m_camera_card->SetSizer(card_sizer);
+
+    m_panel_monitoring_title = new wxPanel(m_camera_card, wxID_ANY, wxDefaultPosition, wxSize(-1, PAGE_TITLE_HEIGHT), wxTAB_TRAVERSAL);
 
     wxBoxSizer *bSizer_monitoring_title;
     bSizer_monitoring_title = new wxBoxSizer(wxHORIZONTAL);
 
-    m_staticText_monitoring = new Label(m_panel_monitoring_title, _L_CONTEXT("Camera", "Printer camera"));
-    m_staticText_monitoring->Wrap(-1);
-    //m_staticText_monitoring->SetFont(PAGE_TITLE_FONT);
-    m_staticText_monitoring->SetForegroundColour(PAGE_TITLE_FONT_COL);
-    bSizer_monitoring_title->Add(m_staticText_monitoring, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, PAGE_TITLE_LEFT_MARGIN);
+    m_staticText_monitoring = create_card_title(m_panel_monitoring_title, _L_CONTEXT("Camera", "Printer camera"));
+    bSizer_monitoring_title->Add(m_staticText_monitoring, 0, wxALIGN_CENTER_VERTICAL);
 
 
     bSizer_monitoring_title->Add(FromDIP(13), 0, 0, 0);
@@ -1584,11 +1538,11 @@ wxBoxSizer *StatusBasePanel::create_monitoring_page()
 
     m_setting_button = new CameraItem(m_panel_monitoring_title, "camera_setting", "camera_setting_hover");
     m_setting_button->SetMinSize(wxSize(FromDIP(38), FromDIP(24)));
-    m_setting_button->SetBackgroundColour(STATUS_TITLE_BG);
+    m_setting_button->SetBackgroundColour(StaticBox::CardColor());
 
     m_camera_switch_button = new wxStaticBitmap(m_panel_monitoring_title, wxID_ANY, m_bitmap_switch_camera.bmp(), wxDefaultPosition, wxSize(FromDIP(38), FromDIP(24)), 0);
     m_camera_switch_button->SetMinSize(wxSize(FromDIP(38), FromDIP(24)));
-    m_camera_switch_button->SetBackgroundColour(STATUS_TITLE_BG);
+    m_camera_switch_button->SetBackgroundColour(StaticBox::CardColor());
     m_camera_switch_button->Bind(wxEVT_LEFT_DOWN, &StatusBasePanel::on_camera_switch_toggled, this);
     m_camera_switch_button->Hide();
 
@@ -1606,34 +1560,29 @@ wxBoxSizer *StatusBasePanel::create_monitoring_page()
     bSizer_monitoring_title->Add(m_bitmap_vcamera_img, 0, wxALIGN_CENTER_VERTICAL | wxALL, FromDIP(5));
     bSizer_monitoring_title->Add(m_setting_button, 0, wxALIGN_CENTER_VERTICAL | wxALL, FromDIP(5));
 
-    bSizer_monitoring_title->Add(FromDIP(13), 0, 0);
-
     m_panel_monitoring_title->SetSizer(bSizer_monitoring_title);
     m_panel_monitoring_title->Layout();
     bSizer_monitoring_title->Fit(m_panel_monitoring_title);
-    sizer->Add(m_panel_monitoring_title, 0, wxEXPAND | wxALL, 0);
+    card_sizer->Add(m_panel_monitoring_title, 0, wxEXPAND | wxLEFT | wxRIGHT | wxTOP, CARD_PADDING);
 
-//    media_ctrl_panel              = new wxPanel(this, wxID_ANY, wxDefaultPosition, wxDefaultSize);
-//    media_ctrl_panel->SetBackgroundColour(*wxBLACK);
-//    wxBoxSizer *bSizer_monitoring = new wxBoxSizer(wxVERTICAL);
-    m_media_ctrl = new wxMediaCtrl3(this);
+    m_media_ctrl = new wxMediaCtrl3(m_camera_card);
+    m_camera_card->set_picture(m_media_ctrl);
     m_media_ctrl->SetMinSize(wxSize(PAGE_MIN_WIDTH, FromDIP(288)));
 
-    m_custom_camera_view = WebView::CreateWebView(this, wxEmptyString);
+    m_custom_camera_view = WebView::CreateWebView(m_camera_card, wxEmptyString);
     m_custom_camera_view->EnableContextMenu(false);
     m_web_media_controller = std::make_unique<WebMediaController>(m_custom_camera_view);
 
-    m_media_play_ctrl = new MediaPlayCtrl(this, m_media_ctrl, wxDefaultPosition, wxSize(-1, FromDIP(40)));
+    m_media_play_ctrl = new MediaPlayCtrl(m_camera_card, m_media_ctrl, wxDefaultPosition, wxSize(-1, FromDIP(40)));
     m_media_play_ctrl->SetWebMediaController(m_web_media_controller.get());
     m_custom_camera_view->Hide();
 
-    sizer->Add(m_media_ctrl, 1, wxEXPAND | wxALL, 0);
-    sizer->Add(m_custom_camera_view, 1, wxEXPAND | wxALL, 0);
-    sizer->Add(m_media_play_ctrl, 0, wxEXPAND | wxALL, 0);
-//    media_ctrl_panel->SetSizer(bSizer_monitoring);
-//    media_ctrl_panel->Layout();
-//
-//    sizer->Add(media_ctrl_panel, 1, wxEXPAND | wxALL, 1);
+    card_sizer->AddSpacer(FromDIP(10));
+    card_sizer->Add(m_media_ctrl, 1, wxEXPAND | wxLEFT | wxRIGHT, CARD_PADDING);
+    card_sizer->Add(m_custom_camera_view, 1, wxEXPAND | wxLEFT | wxRIGHT, CARD_PADDING);
+    card_sizer->Add(m_media_play_ctrl, 0, wxEXPAND | wxLEFT | wxRIGHT, CARD_PADDING);
+    card_sizer->AddSpacer(FromDIP(6)); // stays when the play row is hidden
+    sizer->Add(m_camera_card, 1, wxEXPAND);
 
     if (const std::string url = CameraPopup::custom_source_url(); !url.empty())
         apply_custom_camera_source(url);
@@ -1679,6 +1628,7 @@ void StatusBasePanel::show_custom_camera(const std::string& url)
     m_custom_camera_view->Show(show);
     m_media_ctrl->Show(!show);
     m_media_play_ctrl->Show(!show);
+    m_camera_card->Layout();
     Layout();
 }
 
@@ -1722,53 +1672,50 @@ wxBoxSizer *StatusBasePanel::create_machine_control_page(wxWindow *parent)
 {
     wxBoxSizer *bSizer_right = new wxBoxSizer(wxVERTICAL);
 
-    m_panel_control_title = new wxPanel(parent, wxID_ANY, wxDefaultPosition, wxSize(-1, PAGE_TITLE_HEIGHT), wxTAB_TRAVERSAL);
-    m_panel_control_title->SetBackgroundColour(STATUS_TITLE_BG);
+    m_control_card         = new StaticBox(parent, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxTAB_TRAVERSAL);
+    wxBoxSizer *card_sizer = new wxBoxSizer(wxVERTICAL);
+    m_control_card->SetCardStyle();
+    m_control_card->SetMinSize(wxSize(CONTROL_CARD_WIDTH, -1));
+    m_control_card->SetSizer(card_sizer);
+
+    m_panel_control_title = new wxPanel(m_control_card, wxID_ANY, wxDefaultPosition, wxSize(-1, PAGE_TITLE_HEIGHT), wxTAB_TRAVERSAL);
 
     wxBoxSizer *bSizer_control_title = new wxBoxSizer(wxHORIZONTAL);
-    m_staticText_control             = new Label(m_panel_control_title,_L("Control"));
-    m_staticText_control->Wrap(-1);
-    //m_staticText_control->SetFont(PAGE_TITLE_FONT);
-    m_staticText_control->SetForegroundColour(PAGE_TITLE_FONT_COL);
+    m_staticText_control             = create_card_title(m_panel_control_title, _L("Control"));
 
     m_parts_btn = new Button(m_panel_control_title, _L("Printer Parts"));
-    m_parts_btn->SetStyle(ButtonStyle::Confirm, ButtonType::Window);
+    m_parts_btn->SetStyle(ButtonStyle::Regular, ButtonType::Window);
 
     m_options_btn = new Button(m_panel_control_title, _L("Print Options"));
-    m_options_btn->SetStyle(ButtonStyle::Confirm, ButtonType::Window);
+    m_options_btn->SetStyle(ButtonStyle::Regular, ButtonType::Window);
   
     m_safety_btn = new Button(m_panel_control_title, _L("Safety Options"));
-    m_safety_btn->SetStyle(ButtonStyle::Confirm, ButtonType::Window);
+    m_safety_btn->SetStyle(ButtonStyle::Regular, ButtonType::Window);
 
     m_calibration_btn = new Button(m_panel_control_title, _L("Calibration"));
-    m_calibration_btn->SetStyle(ButtonStyle::Confirm, ButtonType::Window);
+    m_calibration_btn->SetStyle(ButtonStyle::Regular, ButtonType::Window);
     m_calibration_btn->EnableTooltipEvenDisabled();
   
     m_options_btn->Hide();
     m_safety_btn->Hide();
 
-    bSizer_control_title->Add(m_staticText_control, 1, wxALIGN_CENTER_VERTICAL | wxLEFT, PAGE_TITLE_LEFT_MARGIN);
-    bSizer_control_title->Add(0, 0, 1, wxEXPAND, 0);
-    bSizer_control_title->Add(m_parts_btn, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, FromDIP(10));
-    bSizer_control_title->Add(m_options_btn, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, FromDIP(10));
-    bSizer_control_title->Add(m_safety_btn, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, FromDIP(10));
-    bSizer_control_title->Add(m_calibration_btn, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, FromDIP(10));
+    bSizer_control_title->Add(m_staticText_control, 1, wxALIGN_CENTER_VERTICAL);
+    for (Button *button : {m_parts_btn, m_options_btn, m_safety_btn, m_calibration_btn})
+        bSizer_control_title->Add(button, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, TILE_SPACING);
 
     m_panel_control_title->SetSizer(bSizer_control_title);
     m_panel_control_title->Layout();
     bSizer_control_title->Fit(m_panel_control_title);
-    bSizer_right->Add(m_panel_control_title, 0, wxALL | wxEXPAND, 0);
+    card_sizer->Add(m_panel_control_title, 0, wxEXPAND | wxLEFT | wxRIGHT | wxTOP, CARD_PADDING);
 
-    wxBoxSizer *bSizer_control = new wxBoxSizer(wxVERTICAL);
-
-    // The slot sizers keep each group's place in bSizer_control.
+    // The slot sizers keep each group's place.
     wxBoxSizer *temp_axis_slot = new wxBoxSizer(wxVERTICAL);
     wxBoxSizer *filament_slot  = new wxBoxSizer(wxVERTICAL);
     /* ams control box or live nozzle-rack panel (rack printers switch between the two) */
     wxSizer *ams_rack_sizer = new wxBoxSizer(wxHORIZONTAL);
 
     add_build_step([this, parent, temp_axis_slot, filament_slot] {
-        temp_axis_slot->Add(create_temp_axis_group(parent), 0, wxEXPAND);
+        temp_axis_slot->Add(create_temp_axis_group(m_control_card), 0, wxEXPAND);
         filament_slot->Add(create_filament_group(parent), 0, wxEXPAND);
     });
     add_build_step([this, parent, ams_rack_sizer] {
@@ -1785,74 +1732,26 @@ wxBoxSizer *StatusBasePanel::create_machine_control_page(wxWindow *parent)
     m_ams_rack_switch->Hide();
     m_ams_rack_switch->Bind(wxCUSTOMEVT_SWITCH_POS, &StatusBasePanel::on_ams_rack_switch, this);
 
-    bSizer_control->Add(0, 0, 0, wxTOP, FromDIP(8));
-    bSizer_control->Add(temp_axis_slot,         0, wxALIGN_CENTER|wxLEFT|wxRIGHT, FromDIP(8));
-    bSizer_control->Add(m_ams_rack_switch,      0, wxALIGN_CENTRE|wxTOP, FromDIP(6));
-    bSizer_control->Add(0, 0, 0, wxTOP, FromDIP(6));
-    bSizer_control->Add(ams_rack_sizer,         0, wxALIGN_CENTER|wxLEFT|wxRIGHT, FromDIP(8));
-    bSizer_control->Add(0, 0, 0, wxTOP, FromDIP(6));
-    bSizer_control->Add(filament_slot,          0, wxALIGN_CENTER|wxLEFT|wxRIGHT, FromDIP(8));
-    bSizer_control->Add(0, 0, 0, wxTOP, FromDIP(4));
+    card_sizer->Add(temp_axis_slot, 0, wxEXPAND | wxALL, CARD_PADDING);
 
-    bSizer_right->Add(bSizer_control, 1, wxEXPAND | wxALL, 0);
+    bSizer_right->Add(m_control_card, 0, wxEXPAND);
+    bSizer_right->Add(m_ams_rack_switch, 0, wxALIGN_CENTRE | wxTOP, PAGE_SPACING);
+    bSizer_right->Add(ams_rack_sizer, 0, wxALIGN_CENTER | wxTOP, PAGE_SPACING);
+    bSizer_right->Add(filament_slot, 0, wxEXPAND);
 
     return bSizer_right;
 }
 
 wxBoxSizer *StatusBasePanel::create_temp_axis_group(wxWindow *parent)
 {
-    auto        sizer         = new wxBoxSizer(wxVERTICAL);
-    auto        box           = new StaticBox(parent);
+    wxBoxSizer *axis_and_bed_sizer = new wxBoxSizer(wxVERTICAL);
+    axis_and_bed_sizer->Add(create_axis_control(parent), 1, wxALIGN_CENTER);
+    axis_and_bed_sizer->Add(create_bed_control(parent), 0, wxALIGN_CENTER | wxTOP, TILE_SPACING);
 
-    StateColor box_colour(std::pair<wxColour, int>(*wxWHITE, StateColor::Normal));
-    StateColor box_border_colour(std::pair<wxColour, int>(STATUS_PANEL_BG, StateColor::Normal));
-
-    box->SetBackgroundColor(box_colour);
-    box->SetBorderColor(box_border_colour);
-    box->SetCornerRadius(5);
-
-    box->SetMinSize(wxSize(FromDIP(586), -1));
-    box->SetMaxSize(wxSize(FromDIP(586), -1));
-
-    wxBoxSizer *content_sizer = new wxBoxSizer(wxHORIZONTAL);
-    wxBoxSizer *m_temp_ctrl   = create_temp_control(box);
-
-
-    m_temp_temp_line = new wxPanel(box);
-    m_temp_temp_line->SetMaxSize(wxSize(FromDIP(1), -1));
-    m_temp_temp_line->SetMinSize(wxSize(FromDIP(1), -1));
-    m_temp_temp_line->SetBackgroundColour(STATIC_BOX_LINE_COL);
-
-
-    auto m_axis_sizer = create_axis_control(box);
-    auto bedPanel = create_bed_control(box);
-
-    wxBoxSizer *extruder_sizer = create_extruder_control(box);
-    wxBoxSizer* axis_and_bed_control_sizer = new wxBoxSizer(wxVERTICAL);
-    axis_and_bed_control_sizer->Add(m_axis_sizer, 0, wxEXPAND | wxALL, 0);
-    axis_and_bed_control_sizer->Add(bedPanel, 0, wxALIGN_CENTER, 0);
-
-    content_sizer->Add(m_temp_ctrl, 0, wxEXPAND | wxALL, FromDIP(5));
-    content_sizer->Add(m_temp_temp_line, 0, wxEXPAND, 1);
-    //content_sizer->Add(FromDIP(9), 0, 0, wxEXPAND, 1);
-    /*content_sizer->Add(0, 0, 0, wxLEFT, FromDIP(18));
-    content_sizer->Add(m_axis_sizer, 0, wxALIGN_CENTER_VERTICAL | wxALL, 0);
-    content_sizer->Add(0, 0, 0, wxLEFT, FromDIP(18));
-    content_sizer->Add(bed_sizer, 0, wxEXPAND | wxLEFT | wxTOP | wxBOTTOM, FromDIP(12));*/
-    content_sizer->Add(axis_and_bed_control_sizer, 1, wxALIGN_CENTER, 0);
-    //content_sizer->Add(0, 0, 0, wxLEFT, FromDIP(18));
-
-    m_temp_extruder_line = new wxPanel(box);
-    m_temp_extruder_line->SetMaxSize(wxSize(FromDIP(1), -1));
-    m_temp_extruder_line->SetMinSize(wxSize(FromDIP(1), -1));
-    m_temp_extruder_line->SetBackgroundColour(STATIC_BOX_LINE_COL);
-
-    content_sizer->Add(m_temp_extruder_line, 0, wxEXPAND, 1);
-    content_sizer->Add(extruder_sizer, 0, wxEXPAND  | wxTOP | wxBOTTOM, FromDIP(12));
-    content_sizer->Add(0, 0, 0, wxRIGHT, FromDIP(3));
-
-    box->SetSizer(content_sizer);
-    sizer->Add(box, 0, wxEXPAND | wxALL, FromDIP(9));
+    wxBoxSizer *sizer = new wxBoxSizer(wxHORIZONTAL);
+    sizer->Add(create_temp_control(parent), 0, wxALIGN_CENTER_VERTICAL);
+    sizer->Add(axis_and_bed_sizer, 1, wxEXPAND);
+    sizer->Add(create_extruder_control(parent), 0, wxEXPAND);
     return sizer;
 }
 
@@ -1860,70 +1759,26 @@ wxBoxSizer *StatusBasePanel::create_temp_control(wxWindow *parent)
 {
     auto sizer = new wxBoxSizer(wxVERTICAL);
 
-    wxWindowID nozzle_id = wxWindow::NewControlId();
-    m_tempCtrl_nozzle    = new TempInput(parent, nozzle_id, TEMP_BLANK_STR, TempInputType::TEMP_OF_NORMAL_TYPE, TEMP_BLANK_STR, wxString("monitor_nozzle_temp"),
-                                      wxString("monitor_nozzle_temp_active"), wxDefaultPosition, wxDefaultSize, wxALIGN_CENTER);
-    m_tempCtrl_nozzle->SetMinSize(TEMP_CTRL_MIN_SIZE_ALIGN_TWO_ICON);
-    m_tempCtrl_nozzle->AddTemp(0); // zero is default temp
-    m_tempCtrl_nozzle->SetMinTemp(20);
-    m_tempCtrl_nozzle->SetMaxTemp(300);
-    m_tempCtrl_nozzle->SetBorderWidth(FromDIP(2));
+    const StateColor text_colour(std::make_pair(DISCONNECT_TEXT_COL, (int) StateColor::Disabled), std::make_pair(NORMAL_TEXT_COL, (int) StateColor::Normal));
+    auto add_tile = [&](wxWindowID id, const wxString& icon, int min_temp, int max_temp) {
+        auto *tile = new TempInput(parent, id, TEMP_BLANK_STR, TempInputType::TEMP_OF_NORMAL_TYPE, TEMP_BLANK_STR, icon, icon + "_active",
+                                   wxDefaultPosition, wxDefaultSize, wxALIGN_CENTER);
+        tile->SetMinSize(TEMP_TILE_SIZE);
+        tile->AddTemp(0); // zero is default temp
+        tile->SetMinTemp(min_temp);
+        tile->SetMaxTemp(max_temp);
+        tile->SetTextColor(text_colour);
+        sizer->Add(tile, 0, wxEXPAND | wxBOTTOM, TILE_SPACING);
+        return tile;
+    };
 
-    StateColor tempinput_text_colour(std::make_pair(DISCONNECT_TEXT_COL, (int) StateColor::Disabled), std::make_pair(NORMAL_TEXT_COL, (int) StateColor::Normal));
-    StateColor tempinput_border_colour(std::make_pair(*wxWHITE, (int)StateColor::Disabled), std::make_pair(BUTTON_HOVER_COL, (int)StateColor::Focused),
-        std::make_pair(BUTTON_HOVER_COL, (int)StateColor::Hovered), std::make_pair(*wxWHITE, (int)StateColor::Normal));
-
-    m_tempCtrl_nozzle->SetTextColor(tempinput_text_colour);
-    m_tempCtrl_nozzle->SetBorderColor(tempinput_border_colour);
-
-    m_tempCtrl_nozzle_deputy = new TempInput(parent, nozzle_id, TEMP_BLANK_STR, TempInputType::TEMP_OF_NORMAL_TYPE, TEMP_BLANK_STR, wxString("monitor_nozzle_temp"), wxString("monitor_nozzle_temp_active"),
-        wxDefaultPosition, wxDefaultSize, wxALIGN_CENTER);
-    m_tempCtrl_nozzle_deputy->SetMinSize(TEMP_CTRL_MIN_SIZE_ALIGN_TWO_ICON);
-    m_tempCtrl_nozzle_deputy->AddTemp(0); // zero is default temp
-    m_tempCtrl_nozzle_deputy->SetMinTemp(20);
-    m_tempCtrl_nozzle_deputy->SetMaxTemp(300);
-    m_tempCtrl_nozzle_deputy->SetBorderWidth(FromDIP(2));
-
-    m_tempCtrl_nozzle_deputy->SetTextColor(tempinput_text_colour);
-    m_tempCtrl_nozzle_deputy->SetBorderColor(tempinput_border_colour);
-
-    sizer->Add(m_tempCtrl_nozzle_deputy, 0, wxEXPAND | wxALL, 1);
-    sizer->Add(m_tempCtrl_nozzle, 0, wxEXPAND | wxALL, 1);
+    const wxWindowID nozzle_id = wxWindow::NewControlId();
+    m_tempCtrl_nozzle_deputy = add_tile(nozzle_id, "monitor_nozzle_temp", 20, 300);
     m_tempCtrl_nozzle_deputy->Hide();
-
-    m_line_nozzle = new StaticLine(parent);
-    m_line_nozzle->SetLineColour(STATIC_BOX_LINE_COL);
-    m_line_nozzle->SetSize(wxSize(FromDIP(1), -1));
-    sizer->Add(m_line_nozzle, 0, wxEXPAND | wxLEFT | wxRIGHT, 12);
-
-    wxWindowID bed_id = wxWindow::NewControlId();
-    m_tempCtrl_bed    = new TempInput(parent, bed_id, TEMP_BLANK_STR, TempInputType::TEMP_OF_NORMAL_TYPE, TEMP_BLANK_STR, wxString("monitor_bed_temp"),
-        wxString("monitor_bed_temp_active"), wxDefaultPosition,wxDefaultSize, wxALIGN_CENTER);
-    m_tempCtrl_bed->AddTemp(0); // zero is default temp
-    m_tempCtrl_bed->SetMinTemp(bed_temp_range[0]);
-    m_tempCtrl_bed->SetMaxTemp(bed_temp_range[1]);
-    m_tempCtrl_bed->SetMinSize(TEMP_CTRL_MIN_SIZE_ALIGN_ONE_ICON);
-    m_tempCtrl_bed->SetBorderWidth(FromDIP(2));
-    m_tempCtrl_bed->SetTextColor(tempinput_text_colour);
-    m_tempCtrl_bed->SetBorderColor(tempinput_border_colour);
-    sizer->Add(m_tempCtrl_bed, 0, wxEXPAND | wxALL, 1);
-
-    auto line = new StaticLine(parent);
-    line->SetLineColour(STATIC_BOX_LINE_COL);
-    sizer->Add(line, 0, wxEXPAND | wxLEFT | wxRIGHT, 12);
-
-    wxWindowID frame_id = wxWindow::NewControlId();
-    m_tempCtrl_chamber    = new TempInput(parent, frame_id, TEMP_BLANK_STR, TempInputType::TEMP_OF_NORMAL_TYPE, TEMP_BLANK_STR, wxString("monitor_frame_temp"),
-        wxString("monitor_frame_temp_active"), wxDefaultPosition, wxDefaultSize, wxALIGN_CENTER);
-    m_tempCtrl_chamber->AddTemp(0); // zero is default temp
+    m_tempCtrl_nozzle  = add_tile(nozzle_id, "monitor_nozzle_temp", 20, 300);
+    m_tempCtrl_bed     = add_tile(wxWindow::NewControlId(), "monitor_bed_temp", bed_temp_range[0], bed_temp_range[1]);
+    m_tempCtrl_chamber = add_tile(wxWindow::NewControlId(), "monitor_frame_temp", default_champer_temp_min, default_champer_temp_max);
     m_tempCtrl_chamber->SetReadOnly(true);
-    m_tempCtrl_chamber->SetMinTemp(default_champer_temp_min);
-    m_tempCtrl_chamber->SetMaxTemp(default_champer_temp_max);
-    m_tempCtrl_chamber->SetMinSize(TEMP_CTRL_MIN_SIZE_ALIGN_ONE_ICON);
-    m_tempCtrl_chamber->SetBorderWidth(FromDIP(2));
-    m_tempCtrl_chamber->SetTextColor(tempinput_text_colour);
-    m_tempCtrl_chamber->SetBorderColor(tempinput_border_colour);
-    sizer->Add(m_tempCtrl_chamber, 0, wxEXPAND | wxALL, 1);
 
     m_misc_ctrl_sizer = create_misc_control(parent);
     sizer->Add(m_misc_ctrl_sizer, 0, wxEXPAND, 0);
@@ -1932,82 +1787,36 @@ wxBoxSizer *StatusBasePanel::create_temp_control(wxWindow *parent)
 
 wxBoxSizer *StatusBasePanel::create_misc_control(wxWindow *parent)
 {
-    wxBoxSizer *sizer = new wxBoxSizer(wxVERTICAL);
+    const StateColor text_colour(std::make_pair(DISCONNECT_TEXT_COL, (int) StateColor::Disabled), std::make_pair(NORMAL_TEXT_COL, (int) StateColor::Normal));
+
+    m_switch_fan = new FanSwitchButton(parent, m_bitmap_fan_on, m_bitmap_fan_off);
+    m_switch_fan->SetTileStyle();
+    m_switch_fan->SetValue(false);
+    m_switch_fan->SetMinSize(TEMP_TILE_SIZE);
+    m_switch_fan->UseTextFan();
+    m_switch_fan->SetTextColor(text_colour);
 
     wxBoxSizer *line_sizer = new wxBoxSizer(wxHORIZONTAL);
+    auto add_tile = [&](ScalableBitmap& icon_on, ScalableBitmap& icon_off, const wxString& label) {
+        auto *tile = new ImageSwitchButton(parent, icon_on, icon_off);
+        tile->SetTileStyle();
+        tile->SetFont(Label::Head_13);
+        tile->SetLabels(label, label);
+        tile->SetPadding(FromDIP(3));
+        tile->SetTextColor(text_colour);
+        tile->SetMinSize(MISC_TILE_SIZE);
+        line_sizer->Add(tile, 1);
+        return tile;
+    };
 
-    /* create speed control */
-    m_switch_speed = new ImageSwitchButton(parent, m_bitmap_speed_active, m_bitmap_speed);
-    m_switch_speed->SetLabels("100%", "100%");
-    m_switch_speed->SetMinSize(MISC_BUTTON_2FAN_SIZE);
-    m_switch_speed->SetMaxSize(MISC_BUTTON_2FAN_SIZE);
-    m_switch_speed->SetPadding(FromDIP(3));
-    m_switch_speed->SetBorderWidth(FromDIP(2));
-    m_switch_speed->SetFont(Label::Head_13);
-    m_switch_speed->SetTextColor(StateColor(std::make_pair(DISCONNECT_TEXT_COL, (int) StateColor::Disabled), std::make_pair(NORMAL_TEXT_COL, (int) StateColor::Normal)));
+    m_switch_speed = add_tile(m_bitmap_speed_active, m_bitmap_speed, "100%");
     m_switch_speed->SetValue(false);
+    line_sizer->AddSpacer(TILE_SPACING);
+    m_switch_lamp = add_tile(m_bitmap_lamp_on, m_bitmap_lamp_off, _L("Lamp"));
 
-    line_sizer->Add(m_switch_speed, 1, wxALIGN_CENTER | wxALL, 0);
-
-    auto line = new StaticLine(parent, true);
-    line->SetLineColour(STATIC_BOX_LINE_COL);
-    line_sizer->Add(line, 0, wxEXPAND | wxTOP | wxBOTTOM, 4);
-
-    /* create lamp control */
-    m_switch_lamp = new ImageSwitchButton(parent, m_bitmap_lamp_on, m_bitmap_lamp_off);
-    m_switch_lamp->SetLabels(_L("Lamp"), _L("Lamp"));
-    m_switch_lamp->SetMinSize(MISC_BUTTON_2FAN_SIZE);
-    m_switch_lamp->SetMaxSize(MISC_BUTTON_2FAN_SIZE);
-    m_switch_lamp->SetPadding(FromDIP(3));
-    m_switch_lamp->SetBorderWidth(FromDIP(2));
-    m_switch_lamp->SetFont(Label::Head_13);
-    m_switch_lamp->SetTextColor(StateColor(std::make_pair(DISCONNECT_TEXT_COL, (int) StateColor::Disabled), std::make_pair(NORMAL_TEXT_COL, (int) StateColor::Normal)));
-    line_sizer->Add(m_switch_lamp, 1, wxALIGN_CENTER | wxALL, 0);
-
-    //sizer->Add(line_sizer, 0, wxEXPAND, FromDIP(5));
-    line = new StaticLine(parent);
-    line->SetLineColour(STATIC_BOX_LINE_COL);
-    sizer->Add(line, 0, wxEXPAND | wxLEFT | wxRIGHT, 12);
-
-    m_fan_panel = new StaticBox(parent);
-    m_fan_panel->SetMinSize(MISC_BUTTON_PANEL_SIZE);
-    m_fan_panel->SetMaxSize(MISC_BUTTON_PANEL_SIZE);
-    m_fan_panel->SetBackgroundColor(*wxWHITE);
-    m_fan_panel->SetBorderWidth(0);
-    m_fan_panel->SetCornerRadius(0);
-
-    auto fan_line_sizer          = new wxBoxSizer(wxHORIZONTAL);
-    m_switch_fan = new FanSwitchButton(m_fan_panel, m_bitmap_fan_on, m_bitmap_fan_off);
-    m_switch_fan->SetValue(false);
-    m_switch_fan->SetMinSize(MISC_BUTTON_1FAN_SIZE);
-    m_switch_fan->SetMaxSize(MISC_BUTTON_1FAN_SIZE);
-    m_switch_fan->SetPadding(FromDIP(1));
-    m_switch_fan->SetBorderWidth(0);
-    m_switch_fan->SetCornerRadius(0);
-    m_switch_fan->SetFont(::Label::Body_10);
-    m_switch_fan->UseTextFan();
-    m_switch_fan->SetTextColor(
-        StateColor(std::make_pair(DISCONNECT_TEXT_COL, (int)StateColor::Disabled), std::make_pair(NORMAL_FAN_TEXT_COL, (int)StateColor::Normal)));
-
-    m_switch_fan->Bind(wxEVT_ENTER_WINDOW, [this](auto& e) {
-        m_fan_panel->SetBackgroundColor(wxColour(255, 45, 155));
-        });
-
-    m_switch_fan->Bind(wxEVT_LEAVE_WINDOW, [this, parent](auto& e) {
-        m_fan_panel->SetBackgroundColor(parent->GetBackgroundColour());
-        });
-
-    fan_line_sizer->Add(m_switch_fan, 1, wxEXPAND|wxALL, FromDIP(2));
-
-    m_fan_panel->SetSizer(fan_line_sizer);
-    m_fan_panel->Layout();
-    m_fan_panel->Fit();
-    sizer->Add(m_fan_panel, 0, wxEXPAND, FromDIP(5));
-    line = new StaticLine(parent);
-    line->SetLineColour(STATIC_BOX_LINE_COL);
-    sizer->Add(line, 0, wxEXPAND | wxLEFT | wxRIGHT, 12);
-
-    sizer->Add(line_sizer, 0, wxEXPAND, FromDIP(5));
+    wxBoxSizer *sizer = new wxBoxSizer(wxVERTICAL);
+    sizer->Add(m_switch_fan, 0, wxEXPAND | wxBOTTOM, TILE_SPACING);
+    sizer->Add(line_sizer, 0, wxEXPAND);
     return sizer;
 }
 
@@ -2059,66 +1868,38 @@ wxBoxSizer *StatusBasePanel::create_axis_control(wxWindow *parent)
     return sizer;
 }
 
+// Moves the bed or the extruder; init_scaled_buttons() gives it its shape.
+static Button *create_move_button(wxWindow *parent, const wxString &label, const wxString &icon, int icon_size)
+{
+    auto *button = new Button(parent, label, icon, 0, icon_size); // Orca Dont scale icon size
+    button->SetFont(::Label::Body_12);
+    button->SetTextColor(StateColor(std::make_pair(DISCONNECT_TEXT_COL, (int) StateColor::Disabled), std::make_pair(NORMAL_TEXT_COL, (int) StateColor::Normal)));
+    return button;
+}
+
 wxPanel *StatusBasePanel::create_bed_control(wxWindow *parent)
 {
     wxBoxSizer *bSizer_z_ctrl = new wxBoxSizer(wxHORIZONTAL);
     auto        panel         = new wxPanel(parent, wxID_ANY);
-    panel->SetBackgroundColour(*wxWHITE);
+    panel->SetBackgroundColour(StaticBox::CardColor());
 
-    StateColor z_10_ctrl_bg(std::pair<wxColour, int>(BUTTON_PRESS_COL, StateColor::Pressed), std::pair<wxColour, int>(BUTTON_NORMAL1_COL, StateColor::Normal));
-    StateColor z_10_ctrl_bd(std::pair<wxColour, int>(BUTTON_HOVER_COL, StateColor::Hovered), std::pair<wxColour, int>(BUTTON_NORMAL1_COL, StateColor::Normal));
-
-    StateColor z_1_ctrl_bg(std::pair<wxColour, int>(BUTTON_PRESS_COL, StateColor::Pressed), std::pair<wxColour, int>(BUTTON_NORMAL2_COL, StateColor::Normal));
-    StateColor z_1_ctrl_bd(std::pair<wxColour, int>(BUTTON_HOVER_COL, StateColor::Hovered), std::pair<wxColour, int>(BUTTON_NORMAL2_COL, StateColor::Normal));
-
-    m_bpButton_z_10 = new Button(panel, wxString("10"), "monitor_bed_up", 0, 15); // Orca Dont scale icon size 
-    m_bpButton_z_10->SetFont(::Label::Body_12);
-    m_bpButton_z_10->SetBorderWidth(0);
-    m_bpButton_z_10->SetBackgroundColor(z_10_ctrl_bg);
-    m_bpButton_z_10->SetBorderColor(z_10_ctrl_bd);
-    m_bpButton_z_10->SetTextColor(StateColor(std::make_pair(DISCONNECT_TEXT_COL, (int) StateColor::Disabled), std::make_pair(NORMAL_TEXT_COL, (int) StateColor::Normal)));
-    m_bpButton_z_10->SetMinSize(Z_BUTTON_SIZE);
-    m_bpButton_z_10->SetSize(Z_BUTTON_SIZE);
-    m_bpButton_z_10->SetCornerRadius(0);
-    m_bpButton_z_1 = new Button(panel, wxString(" 1"), "monitor_bed_up", 0, 15); // Orca Dont scale icon size 
-    m_bpButton_z_1->SetFont(::Label::Body_12);
-    m_bpButton_z_1->SetBorderWidth(0);
-    m_bpButton_z_1->SetBackgroundColor(z_1_ctrl_bg);
-    m_bpButton_z_1->SetBorderColor(z_1_ctrl_bd);
-    m_bpButton_z_1->SetMinSize(Z_BUTTON_SIZE);
-    m_bpButton_z_1->SetSize(Z_BUTTON_SIZE);
-    m_bpButton_z_1->SetTextColor(StateColor(std::make_pair(DISCONNECT_TEXT_COL, (int) StateColor::Disabled), std::make_pair(NORMAL_TEXT_COL, (int) StateColor::Normal)));
-
-    //bSizer_z_ctrl->Add(0, FromDIP(6), 0, wxEXPAND, 0);
+    m_bpButton_z_10 = create_move_button(panel, "10", "monitor_bed_up", 15);
+    m_bpButton_z_1  = create_move_button(panel, " 1", "monitor_bed_up", 15);
 
     m_staticText_z_tip = new wxStaticText(panel, wxID_ANY, _L("Bed"), wxDefaultPosition, wxDefaultSize, 0);
     m_staticText_z_tip->SetFont(::Label::Body_12);
     if (wxGetApp().app_config->get("language") == "de_DE") m_staticText_z_tip->SetFont(::Label::Body_11);
     m_staticText_z_tip->Wrap(-1);
     m_staticText_z_tip->SetForegroundColour(TEXT_LIGHT_FONT_COL);
-    m_bpButton_z_down_1 = new Button(panel, wxString(" 1"), "monitor_bed_down", 0, 15); // Orca Dont scale icon size 
-    m_bpButton_z_down_1->SetFont(::Label::Body_12);
-    m_bpButton_z_down_1->SetBorderWidth(0);
-    m_bpButton_z_down_1->SetBackgroundColor(z_1_ctrl_bg);
-    m_bpButton_z_down_1->SetBorderColor(z_1_ctrl_bd);
-    m_bpButton_z_down_1->SetMinSize(Z_BUTTON_SIZE);
-    m_bpButton_z_down_1->SetSize(Z_BUTTON_SIZE);
-    m_bpButton_z_down_1->SetTextColor(StateColor(std::make_pair(DISCONNECT_TEXT_COL, (int) StateColor::Disabled), std::make_pair(NORMAL_TEXT_COL, (int) StateColor::Normal)));
 
-    m_bpButton_z_down_10 = new Button(panel, wxString("10"), "monitor_bed_down", 0, 15); // Orca Dont scale icon size 
-    m_bpButton_z_down_10->SetFont(::Label::Body_12);
-    m_bpButton_z_down_10->SetBorderWidth(0);
-    m_bpButton_z_down_10->SetBackgroundColor(z_10_ctrl_bg);
-    m_bpButton_z_down_10->SetBorderColor(z_10_ctrl_bd);
-    m_bpButton_z_down_10->SetMinSize(Z_BUTTON_SIZE);
-    m_bpButton_z_down_10->SetSize(Z_BUTTON_SIZE);
-    m_bpButton_z_down_10->SetTextColor(StateColor(std::make_pair(DISCONNECT_TEXT_COL, (int) StateColor::Disabled), std::make_pair(NORMAL_TEXT_COL, (int) StateColor::Normal)));
+    m_bpButton_z_down_1  = create_move_button(panel, " 1", "monitor_bed_down", 15);
+    m_bpButton_z_down_10 = create_move_button(panel, "10", "monitor_bed_down", 15);
 
-    bSizer_z_ctrl->Add(m_bpButton_z_10, 0, wxEXPAND | wxLEFT | wxRIGHT, 0);
-    bSizer_z_ctrl->Add(m_bpButton_z_1, 0, wxEXPAND | wxLEFT | wxRIGHT, FromDIP(2));
-    bSizer_z_ctrl->Add(m_staticText_z_tip, 0, wxALIGN_CENTRE, FromDIP(5));
-    bSizer_z_ctrl->Add(m_bpButton_z_down_1, 0, wxEXPAND | wxLEFT | wxRIGHT, FromDIP(2));
-    bSizer_z_ctrl->Add(m_bpButton_z_down_10, 0, wxEXPAND | wxLEFT | wxRIGHT, 0);
+    bSizer_z_ctrl->Add(m_bpButton_z_10, 0, wxRIGHT, FromDIP(4));
+    bSizer_z_ctrl->Add(m_bpButton_z_1, 0, wxRIGHT, FromDIP(6));
+    bSizer_z_ctrl->Add(m_staticText_z_tip, 0, wxALIGN_CENTRE);
+    bSizer_z_ctrl->Add(m_bpButton_z_down_1, 0, wxLEFT, FromDIP(6));
+    bSizer_z_ctrl->Add(m_bpButton_z_down_10, 0, wxLEFT, FromDIP(4));
 
     panel->SetSizer(bSizer_z_ctrl);
     panel->Layout();
@@ -2133,26 +1914,22 @@ wxBoxSizer *StatusBasePanel::create_extruder_control(wxWindow *parent)
     wxBoxSizer *bSizer_e_ctrl = new wxBoxSizer(wxVERTICAL);
     auto        panel = new wxPanel(parent,wxID_ANY);
 
-    panel->SetBackgroundColour(*wxWHITE);
+    panel->SetBackgroundColour(StaticBox::CardColor());
     panel->SetSize(wxSize(FromDIP(143), -1));
     panel->SetMinSize(wxSize(FromDIP(143), -1));
     panel->SetMaxSize(wxSize(FromDIP(143), -1));
 
-    StateColor e_ctrl_bg(std::pair<wxColour, int>(BUTTON_PRESS_COL, StateColor::Pressed), std::pair<wxColour, int>(BUTTON_NORMAL1_COL, StateColor::Normal));
-    StateColor e_ctrl_bd(std::pair<wxColour, int>(BUTTON_HOVER_COL, StateColor::Hovered), std::pair<wxColour, int>(BUTTON_NORMAL1_COL, StateColor::Normal));
-
     m_nozzle_btn_panel = new SwitchBoard(panel, _L_CONTEXT("Left", "Nozzle position"), _L_CONTEXT("Right", "Nozzle position"), wxSize(FromDIP(126), FromDIP(26)));
+    m_nozzle_btn_panel->SetBackgroundColour(StaticBox::CardColor());
     m_nozzle_btn_panel->SetAutoDisableWhenSwitch();
 
-    m_bpButton_e_10 = new Button(panel, "", "monitor_extruder_up", 0, 22); // Orca Dont scale icon size 
-    m_bpButton_e_10->SetBorderWidth(2);
-    m_bpButton_e_10->SetBackgroundColor(e_ctrl_bg);
-    m_bpButton_e_10->SetBorderColor(e_ctrl_bd);
-    m_bpButton_e_10->SetMinSize(wxSize(FromDIP(40), FromDIP(40)));
+    m_bpButton_e_10 = create_move_button(panel, "", "monitor_extruder_up", 22);
 
     m_extruder_book = new wxSimplebook(panel, wxID_ANY, wxDefaultPosition, wxSize(FromDIP(45), FromDIP(112)), 0);
+    m_extruder_book->SetBackgroundColour(StaticBox::CardColor());
 
     m_extruder_book->InsertPage(0, new wxPanel(panel), "");
+    m_extruder_book->GetPage(0)->SetBackgroundColour(StaticBox::CardColor());
     for (int nozzle_num = 1; nozzle_num <= 2; nozzle_num++) {
         auto extruder_img = new ExtruderImage(m_extruder_book, wxID_ANY, nozzle_num);
         m_extruder_book->InsertPage(nozzle_num, extruder_img, "");
@@ -2160,11 +1937,7 @@ wxBoxSizer *StatusBasePanel::create_extruder_control(wxWindow *parent)
     }
     m_extruder_book->SetSelection(0);
 
-    m_bpButton_e_down_10 = new Button(panel, "", "monitor_extruder_down", 0, 22); // Orca Dont scale icon size 
-    m_bpButton_e_down_10->SetBorderWidth(2);
-    m_bpButton_e_down_10->SetBackgroundColor(e_ctrl_bg);
-    m_bpButton_e_down_10->SetBorderColor(e_ctrl_bd);
-    m_bpButton_e_down_10->SetMinSize(wxSize(FromDIP(40), FromDIP(40)));
+    m_bpButton_e_down_10 = create_move_button(panel, "", "monitor_extrduer_down", 22);
 
     m_extruder_switching_status = new ExtruderSwithingStatus(panel);
     m_extruder_switching_status->SetForegroundColour(TEXT_LIGHT_FONT_COL);
@@ -2173,9 +1946,8 @@ wxBoxSizer *StatusBasePanel::create_extruder_control(wxWindow *parent)
     m_extruder_label->SetFont(::Label::Body_13);
     m_extruder_label->SetForegroundColour(TEXT_LIGHT_FONT_COL);
 
-    bSizer_e_ctrl->Add(0, 0, 0, wxTOP, FromDIP(15));
-    bSizer_e_ctrl->Add(m_nozzle_btn_panel, 0, wxALIGN_CENTER_HORIZONTAL, 0);
-    bSizer_e_ctrl->Add(0, 0, 0, wxTOP, FromDIP(15));
+    bSizer_e_ctrl->AddStretchSpacer();
+    bSizer_e_ctrl->Add(m_nozzle_btn_panel, 0, wxALIGN_CENTER_HORIZONTAL | wxBOTTOM, FromDIP(15));
     bSizer_e_ctrl->Add(m_bpButton_e_10, 0, wxALIGN_CENTER_HORIZONTAL, 0);
     bSizer_e_ctrl->Add(0, 0, 0, wxTOP, FromDIP(7));
     bSizer_e_ctrl->Add(m_extruder_book, 0, wxALIGN_CENTER_HORIZONTAL, 0);
@@ -2196,17 +1968,11 @@ wxBoxSizer *StatusBasePanel::create_ams_group(wxWindow *parent)
     auto sizer     = new wxBoxSizer(wxVERTICAL);
     auto sizer_box = new wxBoxSizer(wxVERTICAL);
 
-    m_ams_control_box = new StaticBox(parent);
+    m_ams_control_box = new StaticBox(parent, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxTAB_TRAVERSAL);
+    m_ams_control_box->SetCardStyle();
+    m_ams_control_box->SetMinSize(wxSize(CONTROL_CARD_WIDTH, -1));
 
-    StateColor box_colour(std::pair<wxColour, int>(*wxWHITE, StateColor::Normal));
-    StateColor box_border_colour(std::pair<wxColour, int>(STATUS_PANEL_BG, StateColor::Normal));
-
-    m_ams_control_box->SetBackgroundColor(box_colour);
-    m_ams_control_box->SetBorderColor(box_border_colour);
-    m_ams_control_box->SetCornerRadius(5);
-
-    m_ams_control_box->SetMinSize(wxSize(FromDIP(586), -1));
-    m_ams_control_box->SetBackgroundColour(*wxWHITE);
+    sizer_box->Add(new ::Label(m_ams_control_box, ::Label::Head_16, _L("Filament")), 0, wxLEFT | wxRIGHT | wxTOP, CARD_PADDING);
 #if !BBL_RELEASE_TO_PUBLIC
     m_ams_debug = new wxStaticText(m_ams_control_box, wxID_ANY, _L("Debug Info"), wxDefaultPosition, wxDefaultSize, 0);
     sizer_box->Add(m_ams_debug, 0, wxALIGN_CENTER_HORIZONTAL, 0);
@@ -2216,9 +1982,8 @@ wxBoxSizer *StatusBasePanel::create_ams_group(wxWindow *parent)
     m_ams_control = new AMSControl(m_ams_control_box, wxID_ANY);
     //m_ams_control->SetMinSize(wxSize(FromDIP(510), FromDIP(286)));
     m_ams_control->SetDoubleBuffered(true);
-    sizer_box->Add(m_ams_control, 0, wxALIGN_CENTER_HORIZONTAL | wxALL, FromDIP(10));
+    sizer_box->Add(m_ams_control, 0, wxALIGN_CENTER_HORIZONTAL | wxTOP | wxBOTTOM, FromDIP(14));
 
-    m_ams_control_box->SetBackgroundColour(*wxWHITE);
     m_ams_control_box->SetSizer(sizer_box);
     m_ams_control_box->Layout();
     m_ams_control_box->Fit();
@@ -2231,19 +1996,19 @@ wxBoxSizer* StatusBasePanel::create_filament_group(wxWindow* parent)
     auto sizer = new wxBoxSizer(wxVERTICAL);
 
     auto sizer_scale_panel = new wxBoxSizer(wxHORIZONTAL);
-    m_scale_panel          = new wxPanel(parent);
-    m_scale_panel->SetMinSize(wxSize(FromDIP(586), FromDIP(40)));
-    m_scale_panel->SetMaxSize(wxSize(FromDIP(586), FromDIP(40)));
-    m_scale_panel->SetBackgroundColour(*wxWHITE);
+    m_scale_panel          = new StaticBox(parent);
+    m_scale_panel->SetCardStyle();
+    m_scale_panel->SetMinSize(wxSize(CONTROL_CARD_WIDTH, FromDIP(44)));
+    m_scale_panel->SetMaxSize(wxSize(CONTROL_CARD_WIDTH, FromDIP(44)));
 
     auto m_title_filament_loading = new Label(m_scale_panel, _L("Filament loading..."));
-    m_title_filament_loading->SetBackgroundColour(*wxWHITE);
-    m_title_filament_loading->SetForegroundColour(wxColour(201, 26, 116));
+    m_title_filament_loading->SetForegroundColour(wxColour(255, 45, 155));
     m_title_filament_loading->SetFont(::Label::Body_14);
 
     m_img_filament_loading = new wxStaticBitmap(m_scale_panel, wxID_ANY, create_scaled_bitmap("filament_load_fold", this, 24), wxDefaultPosition, wxSize(FromDIP(24), FromDIP(24)), 0);
+    m_img_filament_loading->SetBackgroundColour(StaticBox::CardColor());
 
-    sizer_scale_panel->Add(0, 0, 0, wxLEFT, FromDIP(20));
+    sizer_scale_panel->Add(0, 0, 0, wxLEFT, CARD_PADDING);
     sizer_scale_panel->Add(m_title_filament_loading, 0, wxALIGN_CENTER, 0);
     sizer_scale_panel->Add(m_img_filament_loading, 0, wxALIGN_CENTER, 0);
     m_scale_panel->SetSizer(sizer_scale_panel);
@@ -2258,26 +2023,19 @@ wxBoxSizer* StatusBasePanel::create_filament_group(wxWindow* parent)
 
     auto sizer_box = new wxBoxSizer(wxVERTICAL);
 
-    StateColor box_colour(std::pair<wxColour, int>(*wxWHITE, StateColor::Normal));
-    StateColor box_border_colour(std::pair<wxColour, int>(STATUS_PANEL_BG, StateColor::Normal));
-
-    m_filament_load_box = new StaticBox(parent);
-    m_filament_load_box->SetBackgroundColor(box_colour);
-    m_filament_load_box->SetBorderColor(box_border_colour);
-    m_filament_load_box->SetCornerRadius(5);
-    m_filament_load_box->SetMinSize(wxSize(FromDIP(586), -1));
-    m_filament_load_box->SetMaxSize(wxSize(FromDIP(586), -1));
-    m_filament_load_box->SetBackgroundColour(*wxWHITE);
+    m_filament_load_box = new StaticBox(parent, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxTAB_TRAVERSAL);
+    m_filament_load_box->SetCardStyle();
+    m_filament_load_box->SetMinSize(wxSize(CONTROL_CARD_WIDTH, -1));
+    m_filament_load_box->SetMaxSize(wxSize(CONTROL_CARD_WIDTH, -1));
     m_filament_load_box->SetSizer(sizer_box);
 
     m_filament_step = new FilamentLoad(m_filament_load_box, wxID_ANY);
     m_filament_step->SetDoubleBuffered(true);
     m_filament_step->set_min_size(wxSize(wxSize(FromDIP(300), FromDIP(215))));
     m_filament_step->set_max_size(wxSize(wxSize(FromDIP(300), FromDIP(215))));
-    m_filament_step->SetBackgroundColour(*wxWHITE);
 
     m_filament_load_img = new wxStaticBitmap(m_filament_load_box, wxID_ANY, wxNullBitmap);
-    m_filament_load_img->SetBackgroundColour(*wxWHITE);
+    m_filament_load_img->SetBackgroundColour(StaticBox::CardColor());
 
     wxBoxSizer *steps_sizer = new wxBoxSizer(wxHORIZONTAL);
     steps_sizer->Add(m_filament_step, 0, wxALIGN_LEFT, FromDIP(20));
@@ -2306,15 +2064,14 @@ wxBoxSizer* StatusBasePanel::create_filament_group(wxWindow* parent)
     fila_change_sizer->Add(m_button_retry, 0, wxRIGHT, FromDIP(7));
     fila_change_sizer->Add(m_fila_change_abort, 0, wxLEFT, FromDIP(7));
 
-    sizer_box->Add(steps_sizer, 0, wxEXPAND | wxTOP, FromDIP(5));
+    sizer_box->Add(steps_sizer, 0, wxEXPAND | wxLEFT | wxRIGHT | wxTOP, FromDIP(8));
     sizer_box->Add(fila_change_sizer, 0, wxLEFT, FromDIP(28));
-    sizer_box->Add(0, 0, 0, wxTOP, FromDIP(5));
-    m_filament_load_box->SetBackgroundColour(*wxWHITE);
+    sizer_box->AddSpacer(CARD_PADDING);
     m_filament_load_box->Layout();
     m_filament_load_box->Fit();
     m_filament_load_box->Hide();
-    sizer->Add(m_scale_panel, 0, wxALIGN_CENTER_HORIZONTAL | wxTOP, FromDIP(5));
-    sizer->Add(m_filament_load_box, 0, wxALIGN_CENTER_HORIZONTAL | wxALL, 0);
+    sizer->Add(m_scale_panel, 0, wxALIGN_CENTER_HORIZONTAL | wxTOP, PAGE_SPACING);
+    sizer->Add(m_filament_load_box, 0, wxALIGN_CENTER_HORIZONTAL | wxTOP, TILE_SPACING);
     return sizer;
 }
 
@@ -2485,6 +2242,7 @@ void StatusPanel::update_camera_state(MachineObject* obj)
                 // MediaPlayCtrl (via its WebMediaController) owns loading/playing the stream itself.
                 m_custom_camera_view->Show();
                 m_media_ctrl->Hide();
+                m_camera_card->Layout();
             }
         } else {
             if (m_custom_camera_view->IsShown()) {
@@ -2493,7 +2251,8 @@ void StatusPanel::update_camera_state(MachineObject* obj)
                 // or leaving the camera mode.
                 m_media_play_ctrl->StopWebStream();
             }
-            m_media_ctrl->Show();
+            if (m_media_ctrl->Show())
+                m_camera_card->Layout();
         }
     }
 
@@ -2778,18 +2537,11 @@ void StatusPanel::init_scaled_buttons()
     if (!m_project_task_panel) return;
 
     m_project_task_panel->init_scaled_buttons();
-    m_bpButton_z_10->SetMinSize(Z_BUTTON_SIZE);
-    m_bpButton_z_10->SetCornerRadius(0);
-    m_bpButton_z_1->SetMinSize(Z_BUTTON_SIZE);
-    m_bpButton_z_1->SetCornerRadius(0);
-    m_bpButton_z_down_1->SetMinSize(Z_BUTTON_SIZE);
-    m_bpButton_z_down_1->SetCornerRadius(0);
-    m_bpButton_z_down_10->SetMinSize(Z_BUTTON_SIZE);
-    m_bpButton_z_down_10->SetCornerRadius(0);
-    m_bpButton_e_10->SetMinSize(wxSize(FromDIP(40), FromDIP(40)));
-    m_bpButton_e_10->SetCornerRadius(FromDIP(12));
-    m_bpButton_e_down_10->SetMinSize(wxSize(FromDIP(40), FromDIP(40)));
-    m_bpButton_e_down_10->SetCornerRadius(FromDIP(12));
+    for (Button *button : {m_bpButton_z_10, m_bpButton_z_1, m_bpButton_z_down_1, m_bpButton_z_down_10, m_bpButton_e_10, m_bpButton_e_down_10}) {
+        button->SetTileStyle();
+        button->SetCornerRadius(Z_BUTTON_SIZE.y / 2.);
+        button->SetMinSize(Z_BUTTON_SIZE);
+    }
 }
 
 void StatusPanel::on_market_scoring(wxCommandEvent &event) {
@@ -3179,8 +2931,8 @@ void StatusPanel::show_printing_status(bool ctrl_area, bool temp_area)
         m_bpButton_e_10->SetIcon("monitor_extruder_up_disable");
         m_bpButton_e_down_10->SetIcon("monitor_extrduer_down_disable");
 
-        m_staticText_z_tip->SetForegroundColour(DISCONNECT_TEXT_COL);
-        m_extruder_label->SetForegroundColour(DISCONNECT_TEXT_COL);
+        m_staticText_z_tip->SetForegroundColour(StateColor::darkModeColorFor(DISCONNECT_TEXT_COL));
+        m_extruder_label->SetForegroundColour(StateColor::darkModeColorFor(DISCONNECT_TEXT_COL));
     } else {
         m_bpButton_xy->Enable();
         m_bpButton_z_10->Enable();
@@ -3197,8 +2949,8 @@ void StatusPanel::show_printing_status(bool ctrl_area, bool temp_area)
         m_bpButton_e_10->SetIcon("monitor_extruder_up");
         m_bpButton_e_down_10->SetIcon("monitor_extrduer_down");
 
-        m_staticText_z_tip->SetForegroundColour(TEXT_LIGHT_FONT_COL);
-        m_extruder_label->SetForegroundColour(TEXT_LIGHT_FONT_COL);
+        m_staticText_z_tip->SetForegroundColour(StateColor::darkModeColorFor(TEXT_LIGHT_FONT_COL));
+        m_extruder_label->SetForegroundColour(StateColor::darkModeColorFor(TEXT_LIGHT_FONT_COL));
     }
 
     if (!temp_area) {
@@ -3273,13 +3025,7 @@ void StatusPanel::update_temp_ctrl(MachineObject *obj)
 
         m_tempCtrl_nozzle_deputy->SetCurrType(TEMP_OF_NORMAL_TYPE);
         m_tempCtrl_nozzle_deputy->SetLabel(TEMP_BLANK_STR);
-        m_tempCtrl_nozzle_deputy->Hide();
-
-        if (m_tempCtrl_nozzle->GetMinSize() != TEMP_CTRL_MIN_SIZE_ALIGN_ONE_ICON)
-        {
-            to_update_layout = true;
-            m_tempCtrl_nozzle->SetMinSize(TEMP_CTRL_MIN_SIZE_ALIGN_ONE_ICON);
-        }
+        to_update_layout = m_tempCtrl_nozzle_deputy->Hide();
     }
     else if (nozzle_num == 2)
     {
@@ -3289,13 +3035,7 @@ void StatusPanel::update_temp_ctrl(MachineObject *obj)
 
         m_tempCtrl_nozzle_deputy->SetCurrType(TEMP_OF_DEPUTY_NOZZLE_TYPE);
         m_tempCtrl_nozzle_deputy->SetCurrTemp(obj->GetExtderSystem()->GetNozzleTempCurrent(DEPUTY_EXTRUDER_ID));
-        m_tempCtrl_nozzle_deputy->Show();
-
-        if (m_tempCtrl_nozzle->GetMinSize() != TEMP_CTRL_MIN_SIZE_ALIGN_TWO_ICON)
-        {
-            to_update_layout = true;
-            m_tempCtrl_nozzle->SetMinSize(TEMP_CTRL_MIN_SIZE_ALIGN_TWO_ICON);
-        }
+        to_update_layout = m_tempCtrl_nozzle_deputy->Show();
     }
 
     if (m_temp_nozzle_timeout > 0) {
@@ -3482,15 +3222,15 @@ void StatusPanel::update_misc_ctrl(MachineObject *obj)
     update_extruder_status(obj);
 
     if (obj->is_fdm_type()) {
-        if (!m_fan_panel->IsShown())
-            m_fan_panel->Show();
+        if (!m_switch_fan->IsShown())
+            m_switch_fan->Show();
         bool is_suppt_part_fun = true;
         bool is_suppt_aux_fun  = obj->GetFan()->GetSupportAuxFanData();
         bool is_suppt_cham_fun = obj->GetFan()->GetSupportChamberFan();
         if (m_fan_control_popup) { m_fan_control_popup->update_fan_data(obj); }
     } else {
-        if (m_fan_panel->IsShown()) {
-            m_fan_panel->Hide();
+        if (m_switch_fan->IsShown()) {
+            m_switch_fan->Hide();
         }
         if (m_fan_control_popup && m_fan_control_popup->IsShown())
             m_fan_control_popup->Hide();
@@ -5343,6 +5083,7 @@ void StatusPanel::set_default()
     if (m_custom_camera_view->IsShown() && custom_url.empty()) {
         m_custom_camera_view->Hide();
         m_media_ctrl->Show();
+        m_camera_card->Layout();
         m_media_play_ctrl->StopWebStream();
     }
     obj                  = nullptr;
@@ -5503,7 +5244,6 @@ void StatusPanel::msw_rescale()
     m_bpButton_xy->SetBitmap(m_bitmap_axis_home);
     m_bpButton_xy->SetMinSize(AXIS_MIN_SIZE);
     m_bpButton_xy->SetSize(AXIS_MIN_SIZE);
-    m_temp_extruder_line->SetSize(wxSize(FromDIP(1), -1));
     update_extruder_status(obj);
     //m_bitmap_extruder_img->SetMinSize(EXTRUDER_IMAGE_SIZE);
 
@@ -5512,17 +5252,15 @@ void StatusPanel::msw_rescale()
 
 
     m_bpButton_xy->Rescale();
-    auto size = TEMP_CTRL_MIN_SIZE_ALIGN_ONE_ICON;
-    if (obj && obj->GetExtderSystem()->GetTotalExtderCount() >= 2) size = TEMP_CTRL_MIN_SIZE_ALIGN_TWO_ICON;
-    m_tempCtrl_nozzle->SetMinSize(size);
-    m_tempCtrl_nozzle->Rescale();
-    m_tempCtrl_nozzle_deputy->SetMinSize(size);
-    m_tempCtrl_nozzle_deputy->Rescale();
-    m_line_nozzle->SetSize(wxSize(-1, FromDIP(1)));
-    m_tempCtrl_bed->SetMinSize(size);
-    m_tempCtrl_bed->Rescale();
-    m_tempCtrl_chamber->SetMinSize(size);
-    m_tempCtrl_chamber->Rescale();
+    for (StaticBox *card : {static_cast<StaticBox *>(m_camera_card), m_control_card, m_ams_control_box, m_scale_panel, m_filament_load_box})
+        card->SetCardStyle();
+    for (TempInput *tile : {m_tempCtrl_nozzle, m_tempCtrl_nozzle_deputy, m_tempCtrl_bed, m_tempCtrl_chamber}) {
+        tile->SetTileStyle();
+        tile->SetMinSize(TEMP_TILE_SIZE);
+        tile->Rescale();
+    }
+    for (StaticBox *tile : {static_cast<StaticBox *>(m_switch_fan), static_cast<StaticBox *>(m_switch_speed), static_cast<StaticBox *>(m_switch_lamp)})
+        tile->SetTileStyle();
 
     for(int i = 0; i < m_extruder_book->GetPageCount(); i++)
     {
@@ -5537,10 +5275,10 @@ void StatusPanel::msw_rescale()
     m_bitmap_speed_active.msw_rescale();
 
     m_switch_speed->SetImages(m_bitmap_speed, m_bitmap_speed);
-    m_switch_speed->SetMinSize(MISC_BUTTON_2FAN_SIZE);
+    m_switch_speed->SetMinSize(MISC_TILE_SIZE);
     m_switch_speed->Rescale();
     m_switch_lamp->SetImages(m_bitmap_lamp_on, m_bitmap_lamp_off);
-    m_switch_lamp->SetMinSize(MISC_BUTTON_2FAN_SIZE);
+    m_switch_lamp->SetMinSize(MISC_TILE_SIZE);
     m_switch_lamp->Rescale();
     /*m_switch_nozzle_fan->SetImages(m_bitmap_fan_on, m_bitmap_fan_off);
     m_switch_nozzle_fan->Rescale();
@@ -5550,6 +5288,7 @@ void StatusPanel::msw_rescale()
     m_switch_cham_fan->Rescale();*/
 
     m_switch_fan->SetImages(m_bitmap_fan_on, m_bitmap_fan_off);
+    m_switch_fan->SetMinSize(TEMP_TILE_SIZE);
     m_switch_fan->Rescale();
     if (m_fan_control_popup)
     {

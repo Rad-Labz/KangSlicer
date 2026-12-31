@@ -3,12 +3,14 @@
 #include <algorithm>
 #include <boost/log/trivial.hpp>
 #include "slic3r/GUI/Printer/BambuTunnel.h"
+#include "slic3r/GUI/Widgets/StaticBox.hpp"
 #include "libslic3r/FramePacer.hpp"
 #include <cassert>
 #include <memory>
 #include <string>
 #include <chrono>
 #include <thread>
+#include <wx/dcbuffer.h>
 #include <wx/dcclient.h>
 #include <cstdarg>
 #include <cstddef>
@@ -54,6 +56,7 @@ wxMediaCtrl3::wxMediaCtrl3(wxWindow *parent)
     , m_thread([this] { PlayThread(); })
 {
     SetBackgroundColour("#000001ff");
+    SetBackgroundStyle(wxBG_STYLE_PAINT);
 }
 
 wxMediaCtrl3::~wxMediaCtrl3()
@@ -206,10 +209,19 @@ static void adjust_frame_size(wxSize & frame, wxSize const & video, wxSize const
 
 void wxMediaCtrl3::paintEvent(wxPaintEvent &evt)
 {
-    wxPaintDC dc(this);
+    wxAutoBufferedPaintDC dc(this);
     auto      size = GetSize();
     if (size.x <= 0 || size.y <= 0)
         return;
+    dc.SetBackground(wxBrush(GetBackgroundColour()));
+    dc.Clear();
+    draw_frame(dc, size);
+    dc.SetUserScale(1., 1.);
+    StaticBox::RoundCorners(dc, size, FromDIP(14), StaticBox::GetParentBackgroundColor(GetParent()));
+}
+
+void wxMediaCtrl3::draw_frame(wxDC &dc, const wxSize &size)
+{
     std::unique_lock<std::mutex> lk(m_mutex);
     if (!m_frame.IsOk())
         return;

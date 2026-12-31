@@ -304,7 +304,7 @@ void FanSwitchButton::render(wxDC& dc)
 
         auto text_size = dc.GetMultiLineTextExtent(m_text);
         pt.y           = (size.y - text_size.GetHeight()) / 2;
-        //dc.SetTextForeground(0x6b6b6b);
+        dc.SetTextForeground(text_color.colorForStates(states));
         dc.DrawText(m_text, pt);
     }
 

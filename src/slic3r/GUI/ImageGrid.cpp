@@ -1,4 +1,5 @@
 #include "ImageGrid.h"
+#include "Widgets/StaticBox.hpp"
 #include "Printer/PrinterFileSystem.h"
 #include "wxExtensions.hpp"
 #include "Widgets/Label.hpp"
@@ -67,7 +68,7 @@ ImageGrid::ImageGrid(wxWindow * parent)
     m_cell_size.Set(396, 228);
 
     SetBackgroundStyle(wxBG_STYLE_PAINT);
-    SetBackgroundColour(0xEEEEEE);
+    SetBackgroundColour(*wxWHITE);
     SetFont(Label::Head_20);
 
     m_timer.Bind(wxEVT_TIMER, [this](auto & e) { Refresh(); });
@@ -245,7 +246,7 @@ void ImageGrid::UpdateLayout()
     if (!m_title_mask.IsOk() || m_title_mask.GetSize() != title_mask_size)
         m_title_mask = createAlphaBitmap(title_mask_size, 0x6f6f6f, 255, 0);
     if (!m_border_mask.IsOk() || m_border_mask.GetSize() != m_border_size)
-        m_border_mask = createShadowBorder(m_border_size, StateColor::darkModeColorFor(0xEEEEEE), em_unit(this), 3);
+        m_border_mask = createShadowBorder(m_border_size, StateColor::darkModeColorFor(*wxWHITE), FromDIP(14), 3);
     UpdateFocusRange();
     Refresh();
 }
@@ -694,14 +695,14 @@ void Slic3r::GUI::ImageGrid::renderContent2(wxDC &dc, wxPoint const &pt, int ind
     m_content_rect.SetHeight(m_content_rect.GetHeight() - h);
     auto br = dc.GetBrush();
     auto pn = dc.GetPen();
-    dc.SetBrush(StateColor::darkModeColorFor(0xEEEEEE));
-    dc.SetPen(StateColor::darkModeColorFor(0xEEEEEE));
+    dc.SetBrush(StateColor::darkModeColorFor(StaticBox::TileColor()));
+    dc.SetPen(StateColor::darkModeColorFor(StaticBox::TileColor()));
     dc.DrawRectangle(pt, m_content_rect.GetSize()); // Fix translucent model thumbnail
     renderContent1(dc, pt, index, hit);
     m_content_rect.SetHeight(m_content_rect.GetHeight() + h);
     // Draw info bar
-    dc.SetBrush(StateColor::darkModeColorFor(*wxWHITE));
-    dc.SetPen(StateColor::darkModeColorFor(*wxWHITE));
+    dc.SetBrush(StateColor::darkModeColorFor(StaticBox::CardColor()));
+    dc.SetPen(StateColor::darkModeColorFor(StaticBox::CardColor()));
     dc.DrawRectangle(pt.x, pt.y + m_content_rect.GetHeight() - h, m_content_rect.GetWidth(), h);
     dc.SetBrush(br);
     dc.SetPen(pn);

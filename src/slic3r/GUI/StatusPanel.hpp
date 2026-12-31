@@ -283,7 +283,7 @@ protected:
 
 };
 
-class PrintingTaskPanel : public wxPanel
+class PrintingTaskPanel : public StaticBox
 {
 public:
     PrintingTaskPanel(wxWindow* parent, PrintingTaskType type);
@@ -324,8 +324,8 @@ private:
     int             m_plate_index { -1 };
     wxStaticBitmap* m_bitmap_static_use_time;
     wxStaticBitmap* m_bitmap_static_use_weight;
-    ScalableButton* m_button_pause_resume;
-    ScalableButton* m_button_abort;
+    Button*         m_button_pause_resume;
+    Button*         m_button_abort;
     Button*         m_button_partskip;
     Button*         m_button_market_scoring;
     Button*         m_button_clean;
@@ -383,8 +383,8 @@ public:
     void market_scoring_hide();
 
 public:
-    ScalableButton* get_abort_button() {return m_button_abort;};
-    ScalableButton* get_pause_resume_button() {return m_button_pause_resume;};
+    Button* get_abort_button() {return m_button_abort;};
+    Button* get_pause_resume_button() {return m_button_pause_resume;};
     Button* get_partskip_button() { return m_button_partskip; };
     Button* get_market_scoring_button() {return m_button_market_scoring;};
     Button * get_market_retry_buttom() { return m_button_market_retry; };
@@ -403,6 +403,8 @@ public:
     void                           set_has_reted_text(bool has_rated);
     void paint(wxPaintEvent&);
 };
+
+class CameraCard;
 
 class StatusBasePanel : public wxScrolledWindow, public StagedBuild
 {
@@ -448,7 +450,8 @@ protected:
     ScalableBitmap m_bitmap_switch_camera;
 
     /* title panel */
-    wxPanel *       media_ctrl_panel;
+    CameraCard *    m_camera_card;
+    StaticBox *     m_control_card;
     wxPanel *       m_panel_monitoring_title;
     wxPanel *       m_panel_printing_title;
     wxPanel *       m_panel_control_title;
@@ -510,8 +513,6 @@ protected:
 
     /* TempInput */
     wxBoxSizer *    m_misc_ctrl_sizer;
-    StaticBox*      m_fan_panel;
-    StaticLine *    m_line_nozzle;
     TempInput*      m_tempCtrl_nozzle;
     int             m_temp_nozzle_timeout{ 0 };
     TempInput*      m_tempCtrl_nozzle_deputy;
@@ -546,8 +547,6 @@ protected:
     Button *        m_bpButton_e_down_10;
     ExtruderSwithingStatus *m_extruder_switching_status;
 
-    wxPanel *       m_temp_temp_line;
-    wxPanel *       m_temp_extruder_line;
     wxBoxSizer*     m_ams_list;
     wxStaticText *  m_ams_debug;
     bool            m_show_ams_group{false};
@@ -582,7 +581,7 @@ protected:
     StepIndicator*  m_calibration_flow;
 
     wxPanel *       m_machine_ctrl_panel;
-    wxPanel *       m_scale_panel;
+    StaticBox *     m_scale_panel;
     wxStaticBitmap* m_img_filament_loading;
     PrintingTaskPanel *       m_project_task_panel;
 

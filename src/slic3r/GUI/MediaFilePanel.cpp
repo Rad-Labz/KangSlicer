@@ -58,7 +58,7 @@ MediaFilePanel::MediaFilePanel(wxWindow * parent)
     , m_bmp_empty(this, "media_empty", 0)
     , m_machine("<null>")
 {
-    SetBackgroundColour(0xEEEEEE);
+    SetBackgroundColour(*wxWHITE);
     Hide();
 
     wxBoxSizer * sizer = new wxBoxSizer(wxVERTICAL);
@@ -68,7 +68,7 @@ MediaFilePanel::MediaFilePanel(wxWindow * parent)
 
     // Time group
     auto time_panel = new wxWindow(this, wxID_ANY);
-    time_panel->SetBackgroundColour(0xEEEEEE);
+    time_panel->SetBackgroundColour(*wxWHITE);
     m_time_panel = new ::StaticBox(time_panel, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxBORDER_NONE);
     m_time_panel->SetCornerRadius(0);
     m_button_year  = new ::Button(m_time_panel, _L("Year"), "", wxBORDER_NONE);
@@ -81,7 +81,7 @@ MediaFilePanel::MediaFilePanel(wxWindow * parent)
     for (auto b : {m_button_year, m_button_month, m_button_all}) {
         b->SetBackgroundColor(StateColor());
         b->SetTextColor(StateColor(
-            std::make_pair(0x3B4446, (int) StateColor::Checked),
+            std::make_pair(0x262E30, (int) StateColor::Checked),
             std::make_pair(*wxLIGHT_GREY, (int) StateColor::Hovered),
             std::make_pair(0xABACAC, (int) StateColor::Normal)
         ));
@@ -99,12 +99,12 @@ MediaFilePanel::MediaFilePanel(wxWindow * parent)
 
     // File type
     StateColor background(
-        std::make_pair(0xEEEEEE, (int) StateColor::Checked),
-        std::make_pair(*wxLIGHT_GREY, (int) StateColor::Hovered),
-        std::make_pair(*wxWHITE, (int) StateColor::Normal));
+        std::make_pair(0xFF2D9B, (int) StateColor::Checked),
+        std::make_pair(0xD4D4D4, (int) StateColor::Hovered),
+        std::make_pair(0xDFDFDF, (int) StateColor::Normal));
     m_type_panel = new ::StaticBox(this, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxBORDER_NONE);
-    m_type_panel->SetBackgroundColor(*wxWHITE);
-    m_type_panel->SetCornerRadius(FromDIP(5));
+    m_type_panel->SetBackgroundColor(StaticBox::TileColor());
+    m_type_panel->SetCornerRadius(FromDIP(24));
     m_type_panel->SetMinSize({-1, 48 * em_unit(this) / 10});
     m_button_timelapse = new ::Button(m_type_panel, _L("Timelapse"), "", wxBORDER_NONE);
     m_button_timelapse->SetToolTip(_L("Switch to timelapse files."));
@@ -114,6 +114,8 @@ MediaFilePanel::MediaFilePanel(wxWindow * parent)
     m_button_video->SetToolTip(_L("Switch to 3MF model files."));
     for (auto b : {m_button_timelapse, m_button_video, m_button_model}) {
         b->SetBackgroundColor(background);
+        b->SetTextColor(StateColor(std::make_pair(0x18000D, (int) StateColor::Checked), std::make_pair(0x262E30, (int) StateColor::Normal)));
+        b->SetCornerRadius(FromDIP(14));
         b->SetCanFocus(false);
     }
 
@@ -139,24 +141,11 @@ MediaFilePanel::MediaFilePanel(wxWindow * parent)
     m_button_refresh = new ::Button(m_manage_panel, _L("Refresh"));
     m_button_refresh->SetToolTip(_L("Reload file list from printer."));
     for (auto b : {m_button_delete, m_button_download, m_button_refresh, m_button_management, m_button_select_all}) {
-        b->SetFont(Label::Body_12);
-        b->SetCornerRadius(12);
-        b->SetPaddingSize({10, 6});
+        b->SetStyle(b == m_button_delete ? ButtonStyle::Alert : ButtonStyle::Regular, ButtonType::Choice);
         b->SetCanFocus(false);
     }
-    m_button_delete->SetBorderColorNormal(wxColor("#FF6F00"));
-    m_button_delete->SetTextColorNormal(wxColor("#FF6F00"));
-    m_button_select_all->SetBorderWidth(0);
-    m_button_select_all->SetBackgroundColorNormal(wxColor("#FF2D9B"));
-    m_button_select_all->SetTextColorNormal(*wxWHITE);
     m_button_select_all->Enable(false);
-    m_button_management->SetBorderWidth(0);
-    m_button_management->SetBackgroundColorNormal(wxColor("#FF2D9B"));
-    m_button_management->SetTextColorNormal(*wxWHITE);
     m_button_management->Enable(false);
-    m_button_refresh->SetBorderWidth(0);
-    m_button_refresh->SetBackgroundColorNormal(wxColor("#FF2D9B"));
-    m_button_refresh->SetTextColorNormal(*wxWHITE);
     m_button_refresh->Enable(false);
 
     wxBoxSizer *manage_sizer = new wxBoxSizer(wxHORIZONTAL);

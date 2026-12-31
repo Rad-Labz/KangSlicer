@@ -127,7 +127,7 @@ void SideToolsPanel::msw_rescale()
 void SideToolsPanel::OnPaint(wxPaintEvent &event)
 {
     wxPaintDC dc(this);
-    doRender(dc);
+    render(dc);
 }
 
 void SideToolsPanel::render(wxDC &dc)
@@ -156,17 +156,11 @@ void SideToolsPanel::doRender(wxDC &dc)
     auto   left = FromDIP(15);
     wxSize size = GetSize();
 
-    //if (m_none_printer) {
-    //    dc.SetPen(SIDE_TOOLS_LIGHT_GREEN);
-    //    dc.SetBrush(SIDE_TOOLS_LIGHT_GREEN);
-    //    dc.DrawRectangle(0, 0, size.x, size.y);
-    //}
+    dc.SetPen(m_hover && !m_none_printer ? wxPen(SIDE_TOOLS_BRAND, FromDIP(2)) : *wxTRANSPARENT_PEN);
+    dc.SetBrush(StateColor::darkModeColorFor(m_none_printer ? SIDE_TOOLS_BRAND : StaticBox::TileColor())); // ORCA: Sidebar header background color - Fix for dark mode compability
+    dc.DrawRoundedRectangle(FromDIP(1), FromDIP(1), size.x - FromDIP(2), size.y - FromDIP(2), FromDIP(14));
 
     if (m_none_printer) {
-        dc.SetPen(StateColor::darkModeColorFor(SIDE_TOOLS_BRAND));   // ORCA: Sidebar header background color - Fix for dark mode compability
-        dc.SetBrush(StateColor::darkModeColorFor(SIDE_TOOLS_BRAND)); // ORCA: Sidebar header background color - Fix for dark mode compability
-        dc.DrawRectangle(0, 0, size.x, size.y);
-
         dc.DrawBitmap(m_none_printing_img.bmp(), left, (size.y - m_none_printing_img.GetBmpSize().y) / 2);
 
         left += (m_none_printing_img.GetBmpSize().x + FromDIP(15));
@@ -236,12 +230,6 @@ void SideToolsPanel::doRender(wxDC &dc)
         if (m_wifi_type == WifiSignal::STRONG) dc.DrawBitmap(m_wifi_strong_img.bmp(), left, (size.y - m_wifi_strong_img.GetBmpSize().y) / 2);
         if (m_wifi_type == WifiSignal::WIRED)  dc.DrawBitmap(m_network_wired_img.bmp(), left, (size.y - m_network_wired_img.GetBmpSize().y) / 2);
     }
-
-    if (m_hover) {
-        dc.SetPen(SIDE_TOOLS_BRAND);
-        dc.SetBrush(*wxTRANSPARENT_BRUSH);
-        dc.DrawRectangle(0, 0, size.x, size.y);
-    }
 }
 
 void SideToolsPanel::on_mouse_left_down(wxMouseEvent &evt)
@@ -280,7 +268,7 @@ SideTools::SideTools(wxWindow *parent, wxWindowID id, const wxPoint &pos, const 
     m_connection_info->SetBorderColor(wxColour(255, 111, 0));
     m_connection_info->SetTextColor(*wxWHITE);
     m_connection_info->SetFont(::Label::Body_13);
-    m_connection_info->SetCornerRadius(0);
+    m_connection_info->SetCornerRadius(FromDIP(12));
     m_connection_info->SetSize(wxSize(FromDIP(-1), FromDIP(25)));
     m_connection_info->SetMinSize(wxSize(FromDIP(-1), FromDIP(25)));
     m_connection_info->SetMaxSize(wxSize(FromDIP(-1), FromDIP(25)));
@@ -412,8 +400,8 @@ SideTools::SideTools(wxWindow *parent, wxWindowID id, const wxPoint &pos, const 
     m_st_txt_error_desc->SetLabel("");
 
     wxBoxSizer* m_main_sizer = new wxBoxSizer(wxVERTICAL);
-    m_main_sizer->Add(m_connection_info, 0, wxEXPAND, 0);
-    m_main_sizer->Add(m_side_error_panel, 0, wxEXPAND, 0);
+    m_main_sizer->Add(m_connection_info, 0, wxEXPAND | wxBOTTOM, FromDIP(8));
+    m_main_sizer->Add(m_side_error_panel, 0, wxEXPAND | wxBOTTOM, FromDIP(8));
     m_main_sizer->Add(m_side_tools, 1, wxEXPAND, 0);
     SetSizer(m_main_sizer);
     Layout();
@@ -423,7 +411,7 @@ SideTools::SideTools(wxWindow *parent, wxWindowID id, const wxPoint &pos, const 
 void SideTools::msw_rescale()
 {
     m_side_tools->msw_rescale();
-    m_connection_info->SetCornerRadius(0);
+    m_connection_info->SetCornerRadius(FromDIP(12));
     m_connection_info->SetSize(wxSize(FromDIP(220), FromDIP(25)));
     m_connection_info->SetMinSize(wxSize(FromDIP(220), FromDIP(25)));
     m_connection_info->SetMaxSize(wxSize(FromDIP(220), FromDIP(25)));

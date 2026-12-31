@@ -90,12 +90,13 @@ MediaPlayCtrl::MediaPlayCtrl(wxWindow *parent, wxMediaCtrl3 *media_ctrl, const w
     , m_active_media_controller(media_ctrl)
 {
     SetLabel("MediaPlayCtrl");
-    SetBackgroundColour(*wxWHITE);
+    SetBackgroundColour(StaticBox::CardColor());
     m_media_ctrl->Bind(wxEVT_MEDIA_STATECHANGED, &MediaPlayCtrl::onStateChanged, this);
     m_media_ctrl->SetIdleImage(from_u8(resources_dir() + "/images/live_stream_default.png"));
 
     m_button_play = new Button(this, "", "media_play", wxBORDER_NONE);
     m_button_play->SetCanFocus(false);
+    m_button_play->SetBackgroundColor(StaticBox::CardColor());
 
     m_label_status = new Label(this, "");
     m_label_status->SetForegroundColour(wxColour("#323A3C"));
@@ -162,7 +163,7 @@ MediaPlayCtrl::MediaPlayCtrl(wxWindow *parent, wxMediaCtrl3 *media_ctrl, const w
     sizer->Add(m_button_play, 0, wxEXPAND | wxALL, 0);
     sizer->Add(m_label_stat, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, FromDIP(25));
     sizer->AddStretchSpacer(1);
-    sizer->Add(m_label_status, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, FromDIP(25));
+    sizer->Add(m_label_status, 0, wxALIGN_CENTER_VERTICAL);
     SetSizer(sizer);
 
     m_thread = boost::thread([this] {
@@ -173,8 +174,10 @@ MediaPlayCtrl::MediaPlayCtrl(wxWindow *parent, wxMediaCtrl3 *media_ctrl, const w
 //    m_next_retry = wxDateTime::Now();
 //#endif
 
-    parent->Bind(wxEVT_SHOW, &MediaPlayCtrl::on_show_hide, this);
-    parent->GetParent()->GetParent()->Bind(wxEVT_SHOW, &MediaPlayCtrl::on_show_hide, this);
+    // The parent is the camera card on the status page. That page and the Device tab around it get hidden.
+    wxWindow *page = parent->GetParent();
+    page->Bind(wxEVT_SHOW, &MediaPlayCtrl::on_show_hide, this);
+    page->GetParent()->GetParent()->Bind(wxEVT_SHOW, &MediaPlayCtrl::on_show_hide, this);
 
     m_lan_user = "bblp";
     m_lan_passwd = "bblp";

@@ -26,7 +26,7 @@ namespace Slic3r {
 FilamentLoad::FilamentLoad(wxWindow* parent, wxWindowID id, const wxPoint& pos, const wxSize& size)
     : wxSimplebook(parent, wxID_ANY, pos, size)
 {
-    SetBackgroundColour(*wxWHITE);
+    SetBackgroundColour(StaticBox::GetParentBackgroundColor(parent));
     m_filament_load_steps = new FilamentStepIndicator(this, wxID_ANY);
     m_filament_unload_steps = new ::FilamentStepIndicator(this, wxID_ANY);
     m_filament_vt_load_steps = new ::FilamentStepIndicator(this, wxID_ANY);

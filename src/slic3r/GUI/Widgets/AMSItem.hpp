@@ -42,7 +42,7 @@
 #define AMS_CONTROL_WHITE_COLOUR wxColour(255, 255, 255)
 #define AMS_CONTROL_BLACK_COLOUR wxColour(0, 0, 0)
 #define AMS_CONTROL_DEF_BLOCK_BK_COLOUR wxColour(238, 238, 238)
-#define AMS_CONTROL_DEF_LIB_BK_COLOUR wxColour(248, 248, 248)
+#define AMS_CONTROL_DEF_LIB_BK_COLOUR wxColour(241, 241, 241) // = StaticBox::CardColor()
 #define AMS_EXTRUDER_DEF_COLOUR wxColour(234, 234, 234)
 #define AMS_CONTROL_MAX_COUNT 4
 #define AMS_CONTRO_CALIBRATION_BUTTON_SIZE wxSize(FromDIP(150), FromDIP(28))
@@ -553,7 +553,6 @@ protected:
     bool            m_support_cali    = {false};
 
 
-    double   m_radius = {4};
     wxColour m_border_color;
     wxColour m_road_def_color;
     wxColour m_lib_color;
@@ -564,6 +563,8 @@ protected:
     void on_enter_window(wxMouseEvent &evt);
     void on_leave_window(wxMouseEvent &evt);
     void on_left_down(wxMouseEvent &evt);
+    bool is_empty() const { return m_info.material_state == AMSCanType::AMS_CAN_TYPE_EMPTY || m_info.material_state == AMSCanType::AMS_CAN_TYPE_NONE; }
+    wxColour get_text_colour() const;
     void paintEvent(wxPaintEvent &evt);
     void render(wxDC &dc);
     void render_lite_text(wxDC& dc);

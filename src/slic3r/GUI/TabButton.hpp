@@ -21,7 +21,6 @@ class TabButton : public StaticBox
     ScalableBitmap newtag_img;
 
     StateColor   text_color;
-    StateColor   border_color;
     bool pressedDown = false;
     bool show_new_tag = false;
 
@@ -41,8 +40,6 @@ public:
     const wxSize& GetPaddingSize();
     
     void SetTextColor(StateColor const &color);
-
-    void SetBorderColor(StateColor const &color);
 
     void SetBGColor(StateColor const &color);
 

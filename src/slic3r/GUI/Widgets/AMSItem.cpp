@@ -1,5 +1,6 @@
 #include "AMSItem.hpp"
 #include "Label.hpp"
+#include "StaticBox.hpp"
 #include "../I18N.hpp"
 #include "../format.hpp"
 #include "../GUI_App.hpp"
@@ -639,7 +640,7 @@ void AMSextruderImage::doRender(wxDC &dc)
 AMSextruderImage::AMSextruderImage(wxWindow *parent, wxWindowID id, std::string file_name, const wxSize& size, const wxPoint &pos)
 {
     wxWindow::Create(parent, id, pos, size);
-    SetBackgroundColour(StateColor::darkModeColorFor(*wxWHITE));
+    SetBackgroundColour(StateColor::darkModeColorFor(AMS_CONTROL_DEF_LIB_BK_COLOUR));
 
     m_ams_extruder = ScalableBitmap(this, file_name,36);
     m_file_name = file_name;
@@ -828,7 +829,7 @@ void SwitcherImage::doRender(wxDC &dc)
 SwitcherImage::SwitcherImage(wxWindow *parent, wxWindowID id, std::string file_name, const wxSize& size, const wxPoint &pos)
 {
     wxWindow::Create(parent, id, pos, size);
-    SetBackgroundColour(StateColor::darkModeColorFor(*wxWHITE));
+    SetBackgroundColour(StateColor::darkModeColorFor(AMS_CONTROL_DEF_LIB_BK_COLOUR));
     m_show_state = true;
     m_switcher = ScalableBitmap(this, file_name, 16);
     m_file_name = file_name;
@@ -864,7 +865,7 @@ void AMSextruder::TurnOff()
 void AMSextruder::create(wxWindow *parent, wxWindowID id, const wxPoint &pos, const wxSize &size, int nozzle_num)
 {
     wxWindow::Create(parent, id, pos, wxSize(-1, FromDIP(36)), wxBORDER_NONE);
-    SetBackgroundColour(*wxWHITE);
+    SetBackgroundColour(AMS_CONTROL_DEF_LIB_BK_COLOUR);
 
     updateNozzleNum(nozzle_num);
     Layout();
@@ -992,9 +993,9 @@ void AMSLib::create(wxWindow *parent, wxWindowID id, const wxPoint &pos, const w
 
     wxBoxSizer *m_sizer_edit = new wxBoxSizer(wxHORIZONTAL);
 
-    m_bitmap_editable       = ScalableBitmap(this, "ams_editable", 14);
+    m_bitmap_editable       = ScalableBitmap(this, "ams_editable_dark", 14);
     m_bitmap_editable_light = ScalableBitmap(this, "ams_editable_light", 14);
-    m_bitmap_readonly       = ScalableBitmap(this, "ams_readonly", 14);
+    m_bitmap_readonly       = ScalableBitmap(this, "ams_readonly_dark", 14);
     m_bitmap_readonly_light = ScalableBitmap(this, "ams_readonly_light", 14);
 
     m_bitmap_extra_tray_left    = ScalableBitmap(this, "extra_ams_tray_left", 72);
@@ -1105,28 +1106,8 @@ void AMSLib::render(wxDC &dc)
 
 void AMSLib::render_lite_text(wxDC& dc)
 {
-    auto tmp_lib_colour = m_info.material_colour;
-
-    change_the_opacity(tmp_lib_colour);
-    auto temp_text_colour = AMS_CONTROL_GRAY800;
-
-    if (tmp_lib_colour.GetLuminance() < 0.6) {
-        temp_text_colour = AMS_CONTROL_WHITE_COLOUR;
-    }
-    else {
-        temp_text_colour = AMS_CONTROL_GRAY800;
-    }
-
-    if (m_info.material_remain < 50) {
-        temp_text_colour = AMS_CONTROL_GRAY800;
-    }
-
-    if (tmp_lib_colour.Alpha() == 0) {
-        temp_text_colour = AMS_CONTROL_GRAY800;
-    }
-
     dc.SetFont(::Label::Body_13);
-    dc.SetTextForeground(temp_text_colour);
+    dc.SetTextForeground(get_text_colour());
 
     auto libsize = GetSize();
     if (m_info.material_state == AMSCanType::AMS_CAN_TYPE_THIRDBRAND
@@ -1186,6 +1167,19 @@ void AMSLib::render_lite_text(wxDC& dc)
     }
 }
 
+// The colour of the text and the icon in a slot. They are drawn on the filament, or on the slot itself when less than half is left.
+wxColour AMSLib::get_text_colour() const
+{
+    // The trays of the AMS lite are always drawn full.
+    if (m_ams_model != AMSModel::AMS_LITE && m_ext_type != AMSModelOriginType::LITE_EXT) {
+        if (is_empty()) return StateColor::darkModeColorFor(AMS_CONTROL_GRAY700);
+        if (m_info.material_remain < 50) return StateColor::darkModeColorFor(AMS_CONTROL_GRAY800);
+    }
+    // Translucent filaments are drawn on a light pattern.
+    const bool is_dark = m_info.material_colour.Alpha() >= 254 && m_info.material_colour.GetLuminance() < 0.6;
+    return is_dark ? AMS_CONTROL_WHITE_COLOUR : AMS_CONTROL_GRAY800;
+}
+
 void AMSLib::render_generic_text(wxDC &dc)
 {
     bool show_k_value = true;
@@ -1202,32 +1196,8 @@ void AMSLib::render_generic_text(wxDC &dc)
         show_k_value = false;
     }
 
-    auto tmp_lib_colour = m_info.material_colour;
-    change_the_opacity(tmp_lib_colour);
-
-    auto temp_text_colour = AMS_CONTROL_GRAY800;
-
-    if (tmp_lib_colour.GetLuminance() < 0.6) {
-        temp_text_colour = AMS_CONTROL_WHITE_COLOUR;
-    }
-    else {
-        temp_text_colour = AMS_CONTROL_GRAY800;
-    }
-
-    if (m_info.material_remain < 50) {
-        temp_text_colour = AMS_CONTROL_GRAY800;
-    }
-
-    if (tmp_lib_colour.Alpha() == 0) {
-        temp_text_colour = AMS_CONTROL_GRAY800;
-    }
-
     dc.SetFont(::Label::Body_13);
-    dc.SetTextForeground(temp_text_colour);
-    auto alpha = m_info.material_colour.Alpha();
-    if (alpha != 0 && alpha != 255 && alpha != 254) {
-        dc.SetTextForeground(*wxBLACK);
-    }
+    dc.SetTextForeground(get_text_colour());
 
     auto libsize = GetSize();
     if (m_info.material_state == AMSCanType::AMS_CAN_TYPE_THIRDBRAND
@@ -1348,8 +1318,9 @@ void AMSLib::render_lite_lib(wxDC& dc)
     auto   tmp_lib_colour    = m_info.material_colour;
     change_the_opacity(tmp_lib_colour);
 
-    auto   temp_bitmap_third = m_bitmap_editable_light;
-    auto   temp_bitmap_brand = m_bitmap_readonly_light;
+    const bool is_light = get_text_colour().GetLuminance() > 0.6;
+    auto   temp_bitmap_third = is_light ? m_bitmap_editable_light : m_bitmap_editable;
+    auto   temp_bitmap_brand = is_light ? m_bitmap_readonly_light : m_bitmap_readonly;
 
     //draw road
 
@@ -1375,25 +1346,6 @@ void AMSLib::render_lite_lib(wxDC& dc)
         dc.DrawRoundedRectangle(FromDIP(10), FromDIP(6), libsize.x - FromDIP(20), libsize.y - FromDIP(12), 0);
     }
     dc.DrawRoundedRectangle(FromDIP(10), FromDIP(10), libsize.x - FromDIP(20), libsize.y - FromDIP(20), 0);
-
-    if (tmp_lib_colour.GetLuminance() < 0.6) {
-        temp_bitmap_third = m_bitmap_editable_light;
-        temp_bitmap_brand = m_bitmap_readonly_light;
-    }
-    else {
-        temp_bitmap_third = m_bitmap_editable;
-        temp_bitmap_brand = m_bitmap_readonly;
-    }
-
-    if (m_info.material_remain < 50) {
-        temp_bitmap_third = m_bitmap_editable;
-        temp_bitmap_brand = m_bitmap_readonly;
-    }
-
-    if (tmp_lib_colour.Alpha() == 0 && m_info.material_cols.size() <= 1) {
-        temp_bitmap_third = m_bitmap_editable;
-        temp_bitmap_brand = m_bitmap_readonly;
-    }
 
     // View-only mode forces the read-only (eye) icon even for third-party spools.
     if (m_view_only) {
@@ -1459,270 +1411,51 @@ void AMSLib::render_lite_lib(wxDC& dc)
 
 void AMSLib::render_generic_lib(wxDC &dc)
 {
-    wxSize size = GetSize();
-    auto   tmp_lib_colour = m_info.material_colour;
-    change_the_opacity(tmp_lib_colour);
+    const wxSize size   = GetSize();
+    const double radius = FromDIP(12);
+    const wxRect slot(FromDIP(2), FromDIP(2), size.x - FromDIP(4), size.y - FromDIP(4));
+    const wxPen  thin_pen(wxColour(130, 130, 128), 1);
 
-    auto   temp_bitmap_third = m_bitmap_editable_light;
-    auto   temp_bitmap_brand = m_bitmap_readonly_light;
+    // Slot and filament level have straight edges; RoundCorners() gives them their shape.
+    dc.SetPen(*wxTRANSPARENT_PEN);
+    dc.SetBrush(wxBrush(StateColor::darkModeColorFor(StaticBox::TileColor())));
+    dc.DrawRectangle(slot);
 
-    //draw def background
-    dc.SetPen(wxPen(*wxTRANSPARENT_PEN));
-    dc.SetBrush(wxBrush(AMS_CONTROL_DEF_LIB_BK_COLOUR));
-    dc.DrawRoundedRectangle(FromDIP(2), FromDIP(2), size.x - FromDIP(4), size.y - FromDIP(3), m_radius);
+    if (!is_empty()) {
+        wxRect filament = slot;
+        filament.height = std::clamp(slot.height * m_info.material_remain / 100, FromDIP(4), slot.height);/*STUDIO-11323 too small to show, enlarge it*/
+        filament.y += slot.height - filament.height;
 
-    if (tmp_lib_colour.GetLuminance() < 0.6) {
-        temp_bitmap_third = m_bitmap_editable_light;
-        temp_bitmap_brand = m_bitmap_readonly_light;
-    }
-    else {
-        temp_bitmap_third = m_bitmap_editable;
-        temp_bitmap_brand = m_bitmap_readonly;
-    }
-
-    if (m_info.material_remain < 50) {
-        temp_bitmap_third = m_bitmap_editable;
-        temp_bitmap_brand = m_bitmap_readonly;
-    }
-
-    if (tmp_lib_colour.Alpha() == 0) {
-        temp_bitmap_third = m_bitmap_editable;
-        temp_bitmap_brand = m_bitmap_readonly;
-    }
-
-    // View-only mode forces the read-only (eye) icon even for third-party spools.
-    if (m_view_only) {
-        temp_bitmap_third = temp_bitmap_brand;
-    }
-
-    dc.SetPen(wxPen(tmp_lib_colour, 1, wxPENSTYLE_SOLID));
-    dc.SetBrush(wxBrush(tmp_lib_colour));
-
-    //draw remain
-    auto alpha = m_info.material_colour.Alpha();
-    int height = size.y;
-    int curr_height = height * float(m_info.material_remain * 1.0 / 100.0);
-    if (curr_height != 0) { curr_height = std::max(curr_height, FromDIP(2)); }/*STUDIO-11323 too small to show, enlarge it*/
-    dc.SetFont(::Label::Body_13);
-
-    int top = height - curr_height;
-
-    if (m_ams_model == EXT_AMS){
-        wxRect color_rect(FromDIP(1), FromDIP(1), size.x - FromDIP(2), size.y - FromDIP(1));
-        const bool multi_color = (m_info.ctype == 0 || m_info.ctype == 1) && m_info.material_cols.size() > 1;
-        if (multi_color) {
-            if (m_info.ctype == 0) {
-                draw_rounded_filament_swatch(dc, color_rect, m_info.material_cols, true, m_radius - 1);
-            }
-            else {
-                int cols_size = static_cast<int>(m_info.material_cols.size());
-                for (int i = 0; i < cols_size; i++) {
-                    dc.SetPen(wxPen(*wxTRANSPARENT_PEN));
-                    dc.SetBrush(wxBrush(m_info.material_cols[i]));
-                    int x      = color_rect.x + color_rect.width * i / cols_size;
-                    int next_x = color_rect.x + color_rect.width * (i + 1) / cols_size;
-                    dc.DrawRectangle(x, color_rect.y, next_x - x, color_rect.height);
-                }
-            }
-            dc.SetPen(wxPen(*wxTRANSPARENT_PEN));
-            dc.SetBrush(wxBrush(tmp_lib_colour));
-        }
-        else if (alpha < 255) {
-            draw_rounded_filament_swatch(dc, color_rect, {m_info.material_colour}, false, m_radius - 1);
-        }
-        else {
-            dc.DrawRoundedRectangle(color_rect.x, color_rect.y, color_rect.width, color_rect.height, m_radius - 1);
-        }
-
-        if (!m_disable_mode) {
-            // edit icon
-            if (m_info.material_state != AMSCanType::AMS_CAN_TYPE_EMPTY && m_info.material_state != AMSCanType::AMS_CAN_TYPE_NONE) {
-                if (m_info.material_state == AMSCanType::AMS_CAN_TYPE_THIRDBRAND || m_info.material_state == AMSCanType::AMS_CAN_TYPE_VIRTUAL)
-                    dc.DrawBitmap(temp_bitmap_third.bmp(), (size.x - temp_bitmap_third.GetBmpSize().x) / 2, (size.y - FromDIP(10) - temp_bitmap_third.GetBmpSize().y));
-                if (m_info.material_state == AMSCanType::AMS_CAN_TYPE_BRAND)
-                    dc.DrawBitmap(temp_bitmap_brand.bmp(), (size.x - temp_bitmap_brand.GetBmpSize().x) / 2, (size.y - FromDIP(10) - temp_bitmap_brand.GetBmpSize().y));
-            }
-        }
-
-        dc.SetPen(wxPen(wxColour(130, 130, 128), 1, wxPENSTYLE_SOLID));
-        dc.SetBrush(wxBrush(*wxTRANSPARENT_BRUSH));
-#ifdef __APPLE__
-        dc.DrawRoundedRectangle(FromDIP(1), FromDIP(1), size.x - FromDIP(2), size.y - FromDIP(1), m_radius);
-#else
-        dc.DrawRoundedRectangle(FromDIP(1), FromDIP(1), size.x - FromDIP(2), size.y - FromDIP(1), m_radius);
-#endif
-        if (m_selected) {
-            dc.SetPen(wxPen(AMS_CONTROL_BRAND_COLOUR, 3, wxPENSTYLE_SOLID));
-            //dc.SetPen(wxPen(tmp_lib_colour, 2, wxPENSTYLE_SOLID));
-            if (tmp_lib_colour.Alpha() == 0) {
-                dc.SetPen(wxPen(wxColour(tmp_lib_colour.Red(), tmp_lib_colour.Green(), tmp_lib_colour.Blue(), 128), 3, wxPENSTYLE_SOLID));
-            }
-            dc.SetBrush(wxBrush(*wxTRANSPARENT_BRUSH));
-#ifdef __APPLE__
-            dc.DrawRoundedRectangle(FromDIP(1), FromDIP(1), size.x - FromDIP(2), size.y - FromDIP(2), 0);
-#else
-            dc.DrawRoundedRectangle(0, 0, size.x, size.y, m_radius);
-#endif
-
-            dc.SetPen(wxPen(*wxTRANSPARENT_PEN));
-            dc.SetBrush(wxBrush(tmp_lib_colour));
-        }
-
-        if (!m_selected && m_hover) {
-            dc.SetPen(wxPen(AMS_CONTROL_BRAND_COLOUR, 3, wxPENSTYLE_SOLID));
-            dc.SetBrush(wxBrush(*wxTRANSPARENT_BRUSH));
-#ifdef __APPLE__
-            dc.DrawRoundedRectangle(FromDIP(1), FromDIP(1), size.x - FromDIP(2), size.y - FromDIP(2), 0);
-#else
-            dc.DrawRoundedRectangle(0, 0, size.x, size.y, m_radius);
-#endif
-            dc.SetPen(wxPen(*wxTRANSPARENT_PEN));
-            dc.SetBrush(wxBrush(tmp_lib_colour));
-        }
-        return;
-    }
-
-    if (curr_height >= FromDIP(1)) {
-
-        //gradient
         if (m_info.material_cols.size() > 1) {
-            //gradient
-            if (m_info.ctype == 0) {
-                // Match the single-color fill's inset and rounded outline, including at partial remaining levels.
-                const wxRect color_rect(FromDIP(2), FromDIP(1) + top, size.x - FromDIP(4), curr_height);
-                draw_rounded_filament_swatch(dc, color_rect, m_info.material_cols, true, m_radius - 1);
-            }
-            else {
-                //multicolour
-                auto left = FromDIP(2);
-                int gwidth = std::round(float(size.x - FromDIP(4)) / m_info.material_cols.size());
-                for (int i = 0; i < m_info.material_cols.size(); i++) {
-                    dc.SetPen(wxPen(*wxTRANSPARENT_PEN));
-                    dc.SetBrush(wxBrush(m_info.material_cols[i]));
-                    if (i == 0 || i == m_info.material_cols.size() - 1) {
-#ifdef __APPLE__
-                        dc.DrawRoundedRectangle(left + gwidth * i - FromDIP(1), height - curr_height, gwidth, curr_height, m_radius);
-#else
-                        dc.DrawRoundedRectangle(left + gwidth * i, height - curr_height, gwidth, curr_height, m_radius - 1);
-#endif
-                        //add rectangle
-                        int dr_gwidth = std::round(gwidth * 0.6);
-                        if (i == 0) {
-                            dc.DrawRectangle(left + gwidth - dr_gwidth, height - curr_height, dr_gwidth, curr_height);
-                        }
-                        else {
-                            dc.DrawRectangle(left + gwidth*i, height - curr_height, dr_gwidth, curr_height);
-                        }
-                    }
-                    else {
-                        dc.DrawRectangle(left + gwidth * i, height - curr_height, gwidth, curr_height);
-                    }
-                }
-                //reset pen and brush
-                if (m_selected || m_hover) {
-                    dc.SetPen(wxPen(*wxTRANSPARENT_PEN));
-                    dc.SetBrush(wxBrush(tmp_lib_colour));
-                }
-                else {
-                    dc.SetPen(wxPen(tmp_lib_colour, 1, wxPENSTYLE_SOLID));
-                    dc.SetBrush(wxBrush(tmp_lib_colour));
-                }
-            }
+            draw_rounded_filament_swatch(dc, filament, m_info.material_cols, m_info.ctype == 0, 0);
+        } else if (m_info.material_colour.Alpha() < 254) {
+            draw_rounded_filament_swatch(dc, filament, {m_info.material_colour}, false, 0);
+        } else {
+            dc.SetBrush(wxBrush(m_info.material_colour));
+            dc.DrawRectangle(filament);
         }
-        else if (alpha < 255) {
-            const wxRect color_rect(FromDIP(2), FromDIP(1) + top, size.x - FromDIP(4), curr_height);
-            draw_rounded_filament_swatch(dc, color_rect, {m_info.material_colour}, false, m_radius - 1);
-        }
-        else {
-            dc.DrawRoundedRectangle(FromDIP(2), FromDIP(1) + top, size.x - FromDIP(4), curr_height, m_radius - 1);
+        if (filament.y > slot.y) {
+            dc.SetPen(thin_pen);
+            dc.DrawLine(slot.x, filament.y, slot.x + slot.width, filament.y);
         }
     }
+    StaticBox::RoundCorners(dc, slot, radius, GetBackgroundColour());
 
-    if (top > 2) {
-        if (curr_height >= FromDIP(1)) {
-            //dc.DrawLine(FromDIP(2), top, size.x - FromDIP(4), top);
-            if (alpha != 255 && alpha != 254) {
-                dc.SetPen(wxPen(*wxWHITE));
-                dc.SetBrush(wxBrush(*wxWHITE));
-#ifdef __APPLE__
-                dc.DrawRoundedRectangle(FromDIP(2), FromDIP(1) , size.x - FromDIP(4), top, m_radius);
-#else
-                dc.DrawRoundedRectangle(FromDIP(2), FromDIP(1) , size.x - FromDIP(4), top, m_radius - 1);
-#endif
-            }
-            if (tmp_lib_colour.Red() > 238 && tmp_lib_colour.Green() > 238 && tmp_lib_colour.Blue() > 238) {
-                dc.SetPen(wxPen(wxColour(130, 129, 128), 1, wxPENSTYLE_SOLID));
-                dc.SetBrush(wxBrush(*wxTRANSPARENT_BRUSH));
-                if (m_info.material_cols.size() <= 1){
-                    dc.DrawLine(FromDIP(2), top, size.x - FromDIP(4), top);
-                }
-            }
-        }
-        else {
-            dc.SetBrush(wxBrush(*wxTRANSPARENT_BRUSH));
-            if (tmp_lib_colour.Red() > 238 && tmp_lib_colour.Green() > 238 && tmp_lib_colour.Blue() > 238) {
-                dc.SetPen(wxPen(wxColour(130, 129, 128), 2, wxPENSTYLE_SOLID));
-            }
-            else {
-                dc.SetPen(wxPen(tmp_lib_colour, 2, wxPENSTYLE_SOLID));
-            }
+    if (m_selected || m_hover)
+        dc.SetPen(wxPen(AMS_CONTROL_BRAND_COLOUR, FromDIP(3)));
+    else if (is_empty())
+        dc.SetPen(wxPen(StateColor::darkModeColorFor(AMS_CONTROL_GRAY500), FromDIP(2), wxPENSTYLE_SHORT_DASH));
+    else
+        dc.SetPen(thin_pen);
+    dc.SetBrush(*wxTRANSPARENT_BRUSH);
+    dc.DrawRoundedRectangle(slot, radius);
 
-#ifdef __APPLE__
-            dc.DrawLine(FromDIP(5), FromDIP(4) + height - FromDIP(2), size.x - FromDIP(5), FromDIP(4) + height - FromDIP(2));
-            dc.DrawLine(FromDIP(6), FromDIP(4) + height - FromDIP(1), size.x - FromDIP(6), FromDIP(4) + height - FromDIP(1));
-#else
-            //dc.DrawLine(FromDIP(2), FromDIP(0 + height), FromDIP(size.x - 4), FromDIP(height));
-            dc.DrawLine(FromDIP(2), height - FromDIP(1), size.x - FromDIP(4), height - FromDIP(1));
-#endif
-        }
-    }
-
-    //border
-    dc.SetPen(wxPen(wxColour(130, 130, 128), 1, wxPENSTYLE_SOLID));
-    dc.SetBrush(wxBrush(*wxTRANSPARENT_BRUSH));
-#ifdef __APPLE__
-    dc.DrawRoundedRectangle(FromDIP(1), FromDIP(1), size.x - FromDIP(2), size.y - FromDIP(1), m_radius);
-#else
-    dc.DrawRoundedRectangle(FromDIP(1), FromDIP(1), size.x - FromDIP(2), size.y - FromDIP(1), m_radius);
-#endif
-
-    if (m_selected) {
-        dc.SetPen(wxPen(AMS_CONTROL_BRAND_COLOUR, 3, wxPENSTYLE_SOLID));
-        //dc.SetPen(wxPen(tmp_lib_colour, 3, wxPENSTYLE_SOLID));
-        if (tmp_lib_colour.Alpha() == 0) {
-            dc.SetPen(wxPen(wxColour(tmp_lib_colour.Red(), tmp_lib_colour.Green(), tmp_lib_colour.Blue(), 128), 3, wxPENSTYLE_SOLID));
-        }
-        dc.SetBrush(wxBrush(*wxTRANSPARENT_BRUSH));
-#ifdef __APPLE__
-            dc.DrawRoundedRectangle(FromDIP(1), FromDIP(1), size.x - FromDIP(2), size.y - FromDIP(2), 0);
-#else
-            dc.DrawRoundedRectangle(0, 0, size.x, size.y, m_radius);
-#endif
-        dc.SetPen(wxPen(*wxTRANSPARENT_PEN));
-        dc.SetBrush(wxBrush(tmp_lib_colour));
-    }
-
-    if (!m_selected && m_hover) {
-        dc.SetPen(wxPen(AMS_CONTROL_BRAND_COLOUR, 3, wxPENSTYLE_SOLID));
-        dc.SetBrush(wxBrush(*wxTRANSPARENT_BRUSH));
-#ifdef __APPLE__
-            dc.DrawRoundedRectangle(FromDIP(1), FromDIP(1), size.x - FromDIP(2), size.y - FromDIP(2), 0);
-#else
-            dc.DrawRoundedRectangle(0, 0, size.x, size.y, m_radius);
-#endif
-        dc.SetPen(wxPen(*wxTRANSPARENT_PEN));
-        dc.SetBrush(wxBrush(tmp_lib_colour));
-    }
-
-    if (!m_disable_mode) {
-        // edit icon
-        if (m_info.material_state != AMSCanType::AMS_CAN_TYPE_EMPTY && m_info.material_state != AMSCanType::AMS_CAN_TYPE_NONE)
-        {
-            if (m_info.material_state == AMSCanType::AMS_CAN_TYPE_THIRDBRAND || m_info.material_state == AMSCanType::AMS_CAN_TYPE_VIRTUAL)
-                dc.DrawBitmap(temp_bitmap_third.bmp(), (size.x - temp_bitmap_third.GetBmpSize().x) / 2, (size.y - FromDIP(10) - temp_bitmap_third.GetBmpSize().y));
-            if (m_info.material_state == AMSCanType::AMS_CAN_TYPE_BRAND)
-                dc.DrawBitmap(temp_bitmap_brand.bmp(), (size.x - temp_bitmap_brand.GetBmpSize().x) / 2, (size.y - FromDIP(10) - temp_bitmap_brand.GetBmpSize().y));
-        }
+    if (!m_disable_mode && !is_empty()) {
+        // edit icon; view-only mode forces the read-only (eye) icon even for third-party spools.
+        const bool      is_light = get_text_colour().GetLuminance() > 0.6;
+        const bool      readonly = m_view_only || m_info.material_state == AMSCanType::AMS_CAN_TYPE_BRAND;
+        ScalableBitmap &icon     = readonly ? (is_light ? m_bitmap_readonly_light : m_bitmap_readonly) : (is_light ? m_bitmap_editable_light : m_bitmap_editable);
+        dc.DrawBitmap(icon.bmp(), (size.x - icon.GetBmpSize().x) / 2, size.y - FromDIP(10) - icon.GetBmpSize().y);
     }
 }
 
@@ -1780,9 +1513,9 @@ bool AMSLib::Enable(bool enable) { return wxWindow::Enable(enable); }
 
 void AMSLib::msw_rescale()
 {
-    m_bitmap_editable = ScalableBitmap(this, "ams_editable", 14);
+    m_bitmap_editable = ScalableBitmap(this, "ams_editable_dark", 14);
     m_bitmap_editable_light = ScalableBitmap(this, "ams_editable_light", 14);
-    m_bitmap_readonly = ScalableBitmap(this, "ams_readonly", 14);
+    m_bitmap_readonly = ScalableBitmap(this, "ams_readonly_dark", 14);
     m_bitmap_readonly_light = ScalableBitmap(this, "ams_readonly_light", 14);
 
     m_bitmap_extra_tray_left = ScalableBitmap(this, "extra_ams_tray_left", 72);
@@ -2246,7 +1979,7 @@ void AMSRoadUpPart::doRender(wxDC& dc)
         //width = 0.11 * size.x, height = 0.294 * size.y;
         //dc.DrawRectangle((size.x - width) / 2, (16), (28), (10));
         //dc.DrawRectangle((size.x - width) / 2, (size.y * 0.62 - height / 2), (width), (height));
-        dc.DrawRectangle(size.x / 2 - FromDIP(14), height - FromDIP(5), FromDIP(28), FromDIP(10));
+        dc.DrawRoundedRectangle(size.x / 2 - FromDIP(14), height - FromDIP(5), FromDIP(28), FromDIP(10), FromDIP(5));
     }
     // left mode
 }
@@ -2304,7 +2037,7 @@ AMSRoadDownPart::AMSRoadDownPart(wxWindow* parent, wxWindowID id, const wxPoint&
     this->SetSize(AMS_DOWN_ROAD_SIZE);
 
     Bind(wxEVT_PAINT, &AMSRoadDownPart::paintEvent, this);
-    wxWindow::SetBackgroundColour(*wxWHITE);
+    wxWindow::SetBackgroundColour(AMS_CONTROL_DEF_LIB_BK_COLOUR);
 
 }
 
@@ -2709,14 +2442,7 @@ void AMSPreview::doRender(wxDC &dc)
     dc.SetPen(wxPen(*wxTRANSPARENT_PEN));
 
     // draw background
-    if (wxGetApp().dark_mode())
-    {
-        dc.SetBrush(StateColor::darkModeColorFor(*wxWHITE));
-    }
-    else
-    {
-        dc.SetBrush(AMS_CONTROL_DEF_BLOCK_BK_COLOUR);
-    }
+    dc.SetBrush(StaticBox::GetParentBackgroundColor(GetParent()));
     dc.DrawRoundedRectangle(0, 0, size.x, size.y, 0);
 
     // draw container

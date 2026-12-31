@@ -33,7 +33,7 @@ public:
     const int      miniHeight             = {14};
     double   m_radius                     = {7};
     double   m_proportion                 = {0};
-    wxColour m_progress_background_colour = {233, 233, 233};
+    wxColour m_progress_background_colour = {223, 223, 223};
     wxColour m_progress_colour            = {255, 45, 155};
     wxColour m_progress_colour_disable    = {255, 111, 0};
     wxString m_disable_text;
