@@ -15,7 +15,8 @@ under another name. Check before porting.
 - Bambu Lab tab brings up Bambu's agent whichever preset is selected. Not tried with the plug-in installed.
 
 On a real Creator 5 (2026-12-30), connecting, the light, the camera, and heating the bed and one nozzle work, as
-reported by the person at the printer. Everything else is not tested on a printer. The protocol comes from community documentation
+reported by the person at the printer. A multi-colour print sent to it finished without a fault. Pausing, resuming,
+stopping and everything on the AD5X are not tested on a printer. The protocol comes from community documentation
 (`Parallel-7/flashforge-api-docs`); the value range of the AD5X fans (0-255) has a single source.
 
 ## Already in Orca
