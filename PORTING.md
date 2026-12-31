@@ -22,6 +22,15 @@ Not tested on a printer. The protocol comes from community documentation
 - FlashForge machine profiles, LAN discovery and upload
 - Colour import of GLB, GLTF and FBX; a mixed-filament feature of Orca's own
 
+## Order of work
+
+The printers this build is for: 4x Bambu P1P, 1x P1S, 2x FlashForge Creator 5 (not Pro), 1x AD5X.
+Work that helps these comes first. The P3C and H3C come last.
+
+- Use a printer saved in the FlashForge tab for sending too, so two Creator 5s do not need two presets
+- Several FlashForge printers at once
+- Slicing features that apply to these machines
+
 ## Bambu P3C and H3C
 
 327 profiles, plus two filament templates and three `@base` parents. Needed first:

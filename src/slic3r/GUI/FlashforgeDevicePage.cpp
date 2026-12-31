@@ -600,7 +600,10 @@ void FlashforgeDevicePage::print_selected_file()
             box->SetSelection(best);
             choices.push_back(box);
         }
-    if (!dlg.run(from_u8(file.name) + "\n\n" + _L("Make sure the build plate is empty before you start.")))
+    wxString note = from_u8(file.name) + "\n\n" + _L("Make sure the build plate is empty before you start.");
+    if (file.tools.empty() && Lan::capabilities(m_status.model).nozzle_array)
+        note += "\n\n" + _L("This printer does not report a stored file's filaments. Filament 1 prints from slot 1, filament 2 from slot 2, and so on.");
+    if (!dlg.run(note))
         return;
     if (generation != m_generation)
         return;

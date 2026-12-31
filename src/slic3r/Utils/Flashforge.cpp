@@ -618,6 +618,10 @@ bool Flashforge::upload_local_api(PrintHostUpload upload_data, ProgressFn progre
     }
 
     auto http = Http::post(url);
+    // The Creator 5 keeps a mapping until the next print ends, so one sent without starting a print
+    // would apply to whichever file is printed next.
+    if (upload_data.post_action == PrintHostPostUploadAction::StartPrint)
+        http.header("materialMappings", material_map_b64);
     http.header("serialNumber", m_serial_number)
         .header("checkCode", m_check_code)
         .header("fileSize", file_size)
@@ -628,7 +632,6 @@ bool Flashforge::upload_local_api(PrintHostUpload upload_data, ProgressFn progre
         .header("timeLapseVideo", time_lapse_video ? "true" : "false")
         .header("useMatlStation", use_material_station ? "true" : "false")
         .header("gcodeToolCnt", upload_data.extended_info["gcodeToolCnt"])
-        .header("materialMappings", material_map_b64)
         .form_add_file("gcodeFile", upload_data.source_path.string(), filename)
         .on_complete([&](std::string body, unsigned status) {
             wxString msg;
