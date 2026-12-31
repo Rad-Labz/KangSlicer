@@ -6684,7 +6684,7 @@ void GUI_App::check_new_version_sf(bool show_tips, int by_user)
 {
     // The server only knows OrcaSlicer's releases, which would replace KangSlicer.
     if (by_user != 0)
-        wxLaunchDefaultBrowser("https://github.com/Travisholt92/KangSlicer/actions/workflows/kang_build.yml?query=branch%3Aunified%2Fmain+is%3Asuccess");
+        wxLaunchDefaultBrowser("https://github.com/Rad-Labz/KangSlicer/actions/workflows/kang_build.yml?query=branch%3Aunified%2Fmain+is%3Asuccess");
     return;
 
     AppConfig* app_config = wxGetApp().app_config;
