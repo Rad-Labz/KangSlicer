@@ -7,11 +7,12 @@ Features are ported one by one; the histories are too far apart to merge.
 "Missing" below means the setting's name does not occur in Orca's `PrintConfig.cpp`. Some may exist
 under another name. Check before porting.
 
-## Written, waiting for build and tests
+## Done: built and unit-tested on Windows x64 and Linux x64 in CI
 
 - Separate FlashForge and Bambu Lab tabs; "Device (Web)" for other brands
-- Bambu Lab tab brings up Bambu's agent whichever preset is selected
-- FlashForge LAN page: `Utils/FlashforgeLan.*`, `GUI/FlashforgeDevicePage.*`, tests in `test_flashforge_lan.cpp`
+- FlashForge LAN page: `Utils/FlashforgeLan.*`, `GUI/FlashforgeDevicePage.*`, tests in `test_flashforge_lan.cpp`.
+  Its main controls were tried on Linux against a simulated AD5X.
+- Bambu Lab tab brings up Bambu's agent whichever preset is selected. Not tried with the plug-in installed.
 
 Not tested on a printer. The protocol comes from community documentation
 (`Parallel-7/flashforge-api-docs`); the value range of the AD5X fans (0-255) has a single source.

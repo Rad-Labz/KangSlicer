@@ -83,6 +83,8 @@ wxBitmap swatch(wxWindow* window, const std::string& color)
     wxBitmap     bitmap(size);
     wxMemoryDC   dc(bitmap);
     const wxColour fill(from_u8(color));
+    dc.SetBackground(*wxWHITE_BRUSH);
+    dc.Clear();
     dc.SetPen(*wxGREY_PEN);
     dc.SetBrush(fill.IsOk() ? wxBrush(fill) : *wxTRANSPARENT_BRUSH);
     dc.DrawRectangle(wxPoint(0, 0), size);
@@ -725,7 +727,7 @@ void FlashforgeDevicePage::rebuild_controls()
 
     wxWrapSizer* switches = nullptr;
     if (m_status.light || caps.filtration || caps.clear_error)
-        switches = add_group(_L("Accessories"), new wxWrapSizer(wxHORIZONTAL));
+        switches = add_group(_L("Accessories"), new wxWrapSizer(wxHORIZONTAL, wxREMOVE_LEADING_SPACES));
     auto add_switch = [&](const wxString& on, const wxString& off, std::function<bool()> state, std::function<void(bool)> apply) {
         auto* button = make_button(m_controls, on, [state, apply] { apply(!state()); });
         switches->Add(button, 0, wxRIGHT | wxBOTTOM, gap);
