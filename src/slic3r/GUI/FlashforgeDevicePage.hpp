@@ -16,12 +16,12 @@
 class Button;
 class ComboBox;
 class Label;
-class ProgressBar;
 class wxBoxSizer;
-class wxListBox;
 class wxWebView;
 
 namespace Slic3r { namespace GUI {
+
+class FlashforgeFileList;
 
 // Monitors and controls FlashForge printers in LAN mode. Keeps its own list of printers, so it does
 // not depend on the selected printer preset; a preset's printer is added when the page is shown.
@@ -60,6 +60,7 @@ private:
     void toggle_camera();
     void stop_camera();
     void edit_slot(size_t index);
+    void ask_temperature(const wxString& name, int max, const std::function<void(int)>& apply);
 
     std::vector<FlashforgeLan::Printer> m_printers;
     std::string                         m_serial;       // selected printer
@@ -78,18 +79,22 @@ private:
     Button*           m_find{nullptr};
     Button*           m_edit{nullptr};
     Button*           m_remove{nullptr};
-    Label*            m_message{nullptr};
+    wxWindow*         m_chip{nullptr};    // state or error
+    wxWindow*         m_welcome{nullptr}; // shown without a printer
+    wxBoxSizer*       m_columns{nullptr};
+    wxWindow*         m_camera_card{nullptr};
+    Label*            m_percent{nullptr};
     wxScrolledWindow* m_scroll{nullptr};
     Label*            m_summary{nullptr};
     wxPanel*          m_camera_panel{nullptr};
     Button*           m_camera_button{nullptr};
     wxWebView*        m_camera{nullptr};
     Label*            m_job{nullptr};
-    ProgressBar*      m_progress{nullptr};
+    wxWindow*         m_progress{nullptr};
     Button*           m_pause{nullptr};
     Button*           m_stop{nullptr};
     Button*           m_clear_plate{nullptr};
-    wxListBox*        m_file_list{nullptr};
+    FlashforgeFileList* m_file_list{nullptr};
     Button*           m_print_file{nullptr};
     wxPanel*          m_controls{nullptr};
     // Refresh one value label or button each, filled by rebuild_controls().

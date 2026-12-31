@@ -7,11 +7,15 @@
 #include <thread>
 
 #include <boost/algorithm/string.hpp>
+#include <wx/dcbuffer.h>
+#include <wx/dcgraph.h>
 #include <wx/dcmemory.h>
-#include <wx/listbox.h>
+#include <wx/gbsizer.h>
+#include <wx/graphics.h>
 #include <wx/sizer.h>
 #include <wx/statbmp.h>
-#include <wx/statbox.h>
+#include <wx/time.h>
+#include <wx/vlbox.h>
 #include <wx/webview.h>
 #include <wx/wrapsizer.h>
 #include <wx/wupdlock.h>
@@ -26,12 +30,13 @@
 #include "Widgets/ComboBox.hpp"
 #include "Widgets/DialogButtons.hpp"
 #include "Widgets/Label.hpp"
-#include "Widgets/LabeledStaticBox.hpp"
-#include "Widgets/ProgressBar.hpp"
+#include "Widgets/StateColor.hpp"
+#include "Widgets/StaticBox.hpp"
 #include "Widgets/TextInput.hpp"
 #include "Widgets/WebView.hpp"
 #include "libslic3r/AppConfig.hpp"
 #include "libslic3r/PresetBundle.hpp"
+#include "wxExtensions.hpp"
 
 namespace Slic3r { namespace GUI {
 
@@ -67,15 +72,330 @@ wxString state_text(const std::string& state)
 Button* make_button(wxWindow* parent, const wxString& label, std::function<void()> action, ButtonStyle style = ButtonStyle::Regular)
 {
     auto* button = new Button(parent, label);
-    button->SetStyle(style, ButtonType::Window);
+    button->SetStyle(style, ButtonType::Choice);
+    button->SetMinSize(parent->FromDIP(wxSize(44, 32)));
     button->Bind(wxEVT_BUTTON, [action = std::move(action)](wxCommandEvent&) { action(); });
     return button;
 }
 
-wxStaticBoxSizer* make_group(wxWindow* parent, const wxString& title)
+// Colours by their light mode value; StateColor maps them in dark mode.
+constexpr const char* CARD   = "#F1F1F1";
+constexpr const char* TRACK  = "#DFDFDF";
+constexpr const char* TEXT   = "#262E30";
+constexpr const char* DIMMED = "#6B6A6A";
+constexpr const char* ACCENT = "#FF2D9B";
+constexpr const char* ALERT  = "#E14747";
+
+wxColour themed(const char* color) { return StateColor::darkModeColorFor(wxColour(color)); }
+
+// A rounded card. Its contents are children of the card and go into `body`.
+class Card : public StaticBox
 {
-    return new wxStaticBoxSizer(new LabeledStaticBox(parent, title), wxVERTICAL);
-}
+public:
+    Card(wxWindow* parent, const wxString& title) : StaticBox(parent, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxTAB_TRAVERSAL)
+    {
+        SetCornerRadius(FromDIP(22));
+        SetBorderWidth(FromDIP(1));
+        SetBorderColor(wxColour("#EEEEEE"));
+        SetBackgroundColor(wxColour(CARD));
+        body      = new wxBoxSizer(wxVERTICAL);
+        auto* top = new wxBoxSizer(wxVERTICAL);
+        header    = new wxBoxSizer(wxHORIZONTAL);
+        if (!title.empty())
+            header->Add(new Label(this, Label::Head_16, title), 1, wxALIGN_CENTER_VERTICAL);
+        top->Add(header, 0, wxEXPAND | wxLEFT | wxRIGHT | wxTOP, FromDIP(18));
+        top->Add(body, 1, wxEXPAND | wxALL, FromDIP(18));
+        SetSizer(top);
+    }
+
+    wxBoxSizer* header;
+    wxBoxSizer* body;
+};
+
+// Base of the controls drawn here.
+class Painted : public wxWindow
+{
+public:
+    Painted(wxWindow* parent, const wxSize& size) : wxWindow(parent, wxID_ANY, wxDefaultPosition, size, wxBORDER_NONE | wxFULL_REPAINT_ON_RESIZE)
+    {
+        SetMinSize(size);
+        SetBackgroundStyle(wxBG_STYLE_PAINT);
+        Bind(wxEVT_PAINT, [this](wxPaintEvent&) {
+            wxAutoBufferedPaintDC buffer(this);
+            buffer.SetBackground(wxBrush(themed(backdrop)));
+            buffer.Clear();
+            wxGCDC dc(buffer);
+            draw(dc, GetClientSize());
+        });
+    }
+
+    const char* backdrop{CARD};
+
+protected:
+    virtual void draw(wxGCDC& dc, const wxSize& size) = 0;
+
+    static void text(wxDC& dc, const wxString& label, const wxFont& font, const char* color, const wxRect& rect, int align = wxALIGN_CENTER)
+    {
+        dc.SetFont(font);
+        dc.SetTextForeground(themed(color));
+        dc.DrawLabel(wxControl::Ellipsize(label, dc, wxELLIPSIZE_END, rect.width), rect, align);
+    }
+
+    static void pill(wxDC& dc, const wxRect& rect, const wxColour& color)
+    {
+        dc.SetPen(*wxTRANSPARENT_PEN);
+        dc.SetBrush(wxBrush(color));
+        dc.DrawRoundedRectangle(rect, std::min(rect.width, rect.height) / 2.);
+    }
+};
+
+// The printer's state beside its name.
+class StatusChip : public Painted
+{
+public:
+    explicit StatusChip(wxWindow* parent) : Painted(parent, parent->FromDIP(wxSize(10, 30))) { backdrop = "#FFFFFF"; }
+
+    void set(const wxString& label, const char* color)
+    {
+        if (label == m_label && color == m_color)
+            return;
+        m_label = label;
+        m_color = color;
+        int width = 0;
+        GetTextExtent(label, &width, nullptr, nullptr, nullptr, &Label::Head_14);
+        SetMinSize(wxSize(label.empty() ? 0 : std::min(width + FromDIP(48), FromDIP(560)), FromDIP(30)));
+        SetToolTip(label);
+        GetParent()->Layout();
+        Refresh();
+    }
+
+protected:
+    void draw(wxGCDC& dc, const wxSize& size) override
+    {
+        if (m_label.empty())
+            return;
+        pill(dc, wxRect(size), themed(CARD));
+        const int dot = FromDIP(5);
+        dc.SetBrush(wxBrush(themed(m_color)));
+        dc.DrawCircle(FromDIP(17), size.y / 2, dot);
+        text(dc, m_label, Label::Head_14, TEXT, wxRect(FromDIP(30), 0, size.x - FromDIP(40), size.y), wxALIGN_LEFT | wxALIGN_CENTER_VERTICAL);
+    }
+
+private:
+    wxString    m_label;
+    const char* m_color{DIMMED};
+};
+
+class JobBar : public Painted
+{
+public:
+    explicit JobBar(wxWindow* parent) : Painted(parent, parent->FromDIP(wxSize(200, 14))) {}
+
+    void set(double part)
+    {
+        part = std::clamp(part, 0., 1.);
+        if (part != m_part) {
+            m_part = part;
+            Refresh();
+        }
+    }
+
+protected:
+    void draw(wxGCDC& dc, const wxSize& size) override
+    {
+        pill(dc, wxRect(size), themed(TRACK));
+        if (m_part > 0)
+            pill(dc, wxRect(0, 0, std::max(size.y, int(size.x * m_part)), size.y), themed(ACCENT));
+    }
+
+private:
+    double m_part{0};
+};
+
+// A heater as a ring; a click asks for a new target.
+class HeaterDial : public Painted
+{
+public:
+    HeaterDial(wxWindow* parent, const wxString& name, int max, std::function<void()> action)
+        : Painted(parent, parent->FromDIP(wxSize(98, 124))), m_name(name), m_max(max)
+    {
+        SetCursor(wxCursor(wxCURSOR_HAND));
+        SetToolTip(_L("Click to set the temperature"));
+        Bind(wxEVT_LEFT_UP, [action = std::move(action)](wxMouseEvent&) { action(); });
+        Bind(wxEVT_ENTER_WINDOW, [this](wxMouseEvent&) { m_hovered = true; Refresh(); });
+        Bind(wxEVT_LEAVE_WINDOW, [this](wxMouseEvent&) { m_hovered = false; Refresh(); });
+    }
+
+    void set(const Lan::Heater& heater)
+    {
+        if (heater.current == m_heater.current && heater.target == m_heater.target)
+            return;
+        m_heater = heater;
+        Refresh();
+    }
+
+protected:
+    void draw(wxGCDC& dc, const wxSize& size) override
+    {
+        const int    ring = FromDIP(8), side = std::min(size.x, size.y - FromDIP(24)) - ring - FromDIP(2);
+        const double x = size.x / 2., y = FromDIP(1) + (side + ring) / 2., radius = side / 2.;
+        auto*        gc  = dc.GetGraphicsContext();
+        auto         arc = [&](double part, const char* color) {
+            wxGraphicsPath path = gc->CreatePath();
+            path.AddArc(x, y, radius, -M_PI / 2, -M_PI / 2 + 2 * M_PI * part, true);
+            gc->SetPen(wxPen(themed(color), ring));
+            gc->StrokePath(path);
+        };
+        arc(.9999, m_hovered ? "#D4D4D4" : TRACK);
+        const double part = std::clamp(m_heater.current / std::max(1, m_max), 0., .9999);
+        if (part > .005)
+            arc(part, m_heater.target > 0 ? ACCENT : "#ACACAC");
+        const int half = FromDIP(13);
+        text(dc, wxString::Format(wxString::FromUTF8("%.0f°"), m_heater.current), Label::Head_18, TEXT, wxRect(0, int(y) - half - FromDIP(6), size.x, 2 * half));
+        text(dc, m_heater.target > 0 ? wxString::Format(wxString::FromUTF8("→ %.0f°"), m_heater.target) : _L("Off"), Label::Body_12,
+             m_heater.target > 0 ? ACCENT : DIMMED, wxRect(0, int(y) + FromDIP(8), size.x, FromDIP(16)));
+        text(dc, m_name, Label::Body_13, TEXT, wxRect(0, size.y - FromDIP(20), size.x, FromDIP(20)));
+    }
+
+private:
+    wxString    m_name;
+    int         m_max;
+    Lan::Heater m_heater;
+    bool        m_hovered{false};
+};
+
+// Sends its value when it is released, never while it is dragged.
+class PillSlider : public Painted
+{
+public:
+    PillSlider(wxWindow* parent, const wxString& name, int min, int max, std::function<void(int)> apply)
+        : Painted(parent, parent->FromDIP(wxSize(220, 50))), m_name(name), m_min(min), m_max(max), m_value(min), m_apply(std::move(apply))
+    {
+        SetCursor(wxCursor(wxCURSOR_HAND));
+        Bind(wxEVT_LEFT_DOWN, [this](wxMouseEvent& evt) {
+            m_before = m_value;
+            CaptureMouse();
+            follow(evt.GetX());
+        });
+        Bind(wxEVT_MOTION, [this](wxMouseEvent& evt) {
+            if (HasCapture())
+                follow(evt.GetX());
+        });
+        Bind(wxEVT_LEFT_UP, [this](wxMouseEvent&) {
+            if (!HasCapture())
+                return;
+            ReleaseMouse();
+            if (m_value == m_before)
+                return;
+            m_sent_at = wxGetUTCTimeMillis();
+            m_apply(m_value);
+        });
+        Bind(wxEVT_MOUSE_CAPTURE_LOST, [this](wxMouseCaptureLostEvent&) {
+            m_value = m_before;
+            Refresh();
+        });
+    }
+
+    ~PillSlider() override
+    {
+        if (HasCapture())
+            ReleaseMouse();
+    }
+
+    // The printer reports the old value for a moment after a change.
+    void set(int value)
+    {
+        if (HasCapture() || value == m_value || wxGetUTCTimeMillis() - m_sent_at < 5000)
+            return;
+        m_value = value;
+        Refresh();
+    }
+
+protected:
+    void draw(wxGCDC& dc, const wxSize& size) override
+    {
+        const wxRect line(0, 0, size.x, FromDIP(22));
+        text(dc, m_name, Label::Body_14, TEXT, line, wxALIGN_LEFT | wxALIGN_CENTER_VERTICAL);
+        text(dc, wxString::Format("%d %%", m_value), Label::Head_14, ACCENT, line, wxALIGN_RIGHT | wxALIGN_CENTER_VERTICAL);
+        const int    knob = FromDIP(9), y = size.y - knob - FromDIP(3), bar = FromDIP(8);
+        const double part = std::clamp(double(m_value - m_min) / (m_max - m_min), 0., 1.);
+        const int    x    = knob + int(part * (size.x - 2 * knob));
+        pill(dc, wxRect(0, y - bar / 2, size.x, bar), themed(TRACK));
+        pill(dc, wxRect(0, y - bar / 2, std::max(x, bar), bar), themed(ACCENT));
+        dc.SetBrush(*wxWHITE_BRUSH);
+        dc.SetPen(wxPen(themed(ACCENT), FromDIP(3)));
+        dc.DrawCircle(x, y, knob - FromDIP(1));
+    }
+
+private:
+    void follow(int x)
+    {
+        const int    knob = FromDIP(9);
+        const double part = std::clamp(double(x - knob) / std::max(1, GetClientSize().x - 2 * knob), 0., 1.);
+        const int value = std::clamp(int(std::lround((m_min + part * (m_max - m_min)) / 5)) * 5, m_min, m_max);
+        if (value != m_value) {
+            m_value = value;
+            Refresh();
+        }
+    }
+
+    wxString                 m_name;
+    int                      m_min, m_max, m_value, m_before{0};
+    std::function<void(int)> m_apply;
+    wxLongLong               m_sent_at{0};
+};
+
+// A filament slot in its real colour; the one in use has a neon outline.
+class SlotBubble : public Painted
+{
+public:
+    SlotBubble(wxWindow* parent, std::function<void()> action) : Painted(parent, parent->FromDIP(wxSize(98, 104)))
+    {
+        if (!action)
+            return;
+        SetCursor(wxCursor(wxCURSOR_HAND));
+        SetToolTip(_L("Click to set the material and colour"));
+        Bind(wxEVT_LEFT_UP, [action = std::move(action)](wxMouseEvent&) { action(); });
+    }
+
+    void set(const FlashforgeMaterialSlot& slot, bool in_use)
+    {
+        const wxString name = wxString::Format("%d  ", slot.slot_id) + (slot.has_filament ? from_u8(slot.material_name) : _L("Empty"));
+        if (name == m_name && slot.material_color == m_color && in_use == m_in_use)
+            return;
+        m_name   = name;
+        m_color  = slot.material_color;
+        m_loaded = slot.has_filament;
+        m_in_use = in_use;
+        Refresh();
+    }
+
+protected:
+    void draw(wxGCDC& dc, const wxSize& size) override
+    {
+        wxRect box(size);
+        box.Deflate(FromDIP(2));
+        dc.SetPen(wxPen(themed(m_in_use ? ACCENT : "#DBDBDB"), FromDIP(m_in_use ? 2 : 1)));
+        dc.SetBrush(wxBrush(themed(m_in_use ? "#FFE6F3" : TRACK)));
+        dc.DrawRoundedRectangle(box, FromDIP(20));
+        const wxColour fill(from_u8(m_color));
+        const wxPoint  center(size.x / 2, FromDIP(40));
+        if (m_loaded && fill.IsOk()) {
+            dc.SetPen(wxPen(themed("#ACACAC"), FromDIP(2)));
+            dc.SetBrush(wxBrush(fill));
+        } else {
+            dc.SetPen(wxPen(themed("#ACACAC"), FromDIP(2), wxPENSTYLE_SHORT_DASH));
+            dc.SetBrush(*wxTRANSPARENT_BRUSH);
+        }
+        dc.DrawCircle(center, FromDIP(24));
+        text(dc, m_name, Label::Head_13, m_loaded ? TEXT : DIMMED, wxRect(FromDIP(6), size.y - FromDIP(32), size.x - FromDIP(12), FromDIP(22)));
+    }
+
+private:
+    wxString    m_name;
+    std::string m_color;
+    bool        m_loaded{false}, m_in_use{false};
+};
 
 wxBitmap swatch(wxWindow* window, const std::string& color)
 {
@@ -162,13 +482,63 @@ std::string text_of(TextInput* input) { return boost::trim_copy(into_u8(input->G
 
 } // namespace
 
+// The files stored on the printer.
+class FlashforgeFileList : public wxVListBox
+{
+public:
+    explicit FlashforgeFileList(wxWindow* parent) : wxVListBox(parent, wxID_ANY, wxDefaultPosition, parent->FromDIP(wxSize(300, 176)), wxBORDER_NONE)
+    {
+        SetMinSize(FromDIP(wxSize(300, 176)));
+        SetBackgroundColour(wxColour(CARD));
+    }
+
+    void set(std::vector<std::pair<wxString, wxString>> rows)
+    {
+        m_rows = std::move(rows);
+        SetItemCount(m_rows.size());
+        SetSelection(wxNOT_FOUND);
+        Refresh();
+    }
+
+protected:
+    wxCoord OnMeasureItem(size_t) const override { return FromDIP(40); }
+
+    void OnDrawBackground(wxDC& dc, const wxRect& rect, size_t n) const override
+    {
+        wxRect row(rect);
+        row.Deflate(FromDIP(2));
+        dc.SetPen(IsSelected(n) ? wxPen(themed(ACCENT), FromDIP(1)) : *wxTRANSPARENT_PEN);
+        dc.SetBrush(wxBrush(themed(IsSelected(n) ? "#FFE6F3" : TRACK)));
+        dc.DrawRoundedRectangle(row, FromDIP(14));
+    }
+
+    void OnDrawItem(wxDC& dc, const wxRect& rect, size_t n) const override
+    {
+        if (n >= m_rows.size())
+            return;
+        wxRect row(rect);
+        row.Deflate(FromDIP(16), 0);
+        dc.SetFont(Label::Body_12);
+        dc.SetTextForeground(themed(DIMMED));
+        dc.DrawLabel(m_rows[n].second, row, wxALIGN_RIGHT | wxALIGN_CENTER_VERTICAL);
+        row.width -= dc.GetTextExtent(m_rows[n].second).x + FromDIP(12);
+        dc.SetFont(Label::Body_14);
+        dc.SetTextForeground(themed(TEXT));
+        dc.DrawLabel(wxControl::Ellipsize(m_rows[n].first, dc, wxELLIPSIZE_MIDDLE, std::max(0, row.width)), row, wxALIGN_LEFT | wxALIGN_CENTER_VERTICAL);
+    }
+
+private:
+    std::vector<std::pair<wxString, wxString>> m_rows;
+};
+
 FlashforgeDevicePage::FlashforgeDevicePage(wxWindow* parent) : wxPanel(parent), m_timer(this)
 {
     SetBackgroundColour(*wxWHITE);
     const int gap = FromDIP(8);
 
     auto* bar      = new wxBoxSizer(wxHORIZONTAL);
-    m_printer_list = new ComboBox(this, wxID_ANY, "", wxDefaultPosition, FromDIP(wxSize(300, 28)), 0, nullptr, wxCB_READONLY);
+    m_printer_list = new ComboBox(this, wxID_ANY, "", wxDefaultPosition, FromDIP(wxSize(280, 34)), 0, nullptr, wxCB_READONLY);
+    m_printer_list->SetCornerRadius(FromDIP(17));
     m_printer_list->Bind(wxEVT_COMBOBOX, [this](wxCommandEvent& evt) {
         if (const int i = evt.GetSelection(); i >= 0 && i < int(m_printers.size()))
             select_printer(m_printers[i].serial_number);
@@ -180,30 +550,54 @@ FlashforgeDevicePage::FlashforgeDevicePage(wxWindow* parent) : wxPanel(parent), 
             edit_printer(false, *printer);
     });
     m_remove = make_button(this, _L("Remove"), [this] { remove_printer(); });
+    m_chip = new StatusChip(this);
     bar->Add(m_printer_list, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, gap);
+    bar->Add(m_chip, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, gap);
+    bar->AddStretchSpacer();
     for (Button* button : {m_find, add, m_edit, m_remove})
-        bar->Add(button, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, gap);
-    m_message = new Label(this, "");
-    bar->Add(m_message, 1, wxALIGN_CENTER_VERTICAL);
+        bar->Add(button, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, gap);
 
     m_scroll = new wxScrolledWindow(this);
     m_scroll->SetScrollRate(0, FromDIP(15));
     m_scroll->SetBackgroundColour(*wxWHITE);
 
-    // Left: the job, the camera and the files. Right: the model's controls.
+    // Shown until there is a printer.
+    m_welcome     = new Card(m_scroll, "");
+    auto* welcome = static_cast<Card*>(m_welcome)->body;
+    welcome->Add(new wxStaticBitmap(m_welcome, wxID_ANY, create_scaled_bitmap("OrcaSlicer", m_welcome, 160)), 0, wxALIGN_CENTER | wxTOP, 3 * gap);
+    welcome->Add(new Label(m_welcome, Label::Head_24, _L("Add your first FlashForge printer")), 0, wxALIGN_CENTER | wxTOP, 2 * gap);
+    welcome->Add(new Label(m_welcome, Label::Body_14, _L("Turn on LAN mode in the printer's network settings. The printer then shows its access code.")), 0, wxALIGN_CENTER | wxALL, gap);
+    auto* welcome_buttons = new wxBoxSizer(wxHORIZONTAL);
+    welcome_buttons->Add(make_button(m_welcome, _L("Find printers"), [this] { discover(); }, ButtonStyle::Confirm), 0, wxRIGHT, gap);
+    welcome_buttons->Add(make_button(m_welcome, _L("Add"), [this] { edit_printer(true, {}); }));
+    welcome->Add(welcome_buttons, 0, wxALIGN_CENTER | wxTOP | wxBOTTOM, 2 * gap);
+
+    // Left: the camera, the job and the files. Right: the model's controls.
     auto* left = new wxBoxSizer(wxVERTICAL);
 
-    auto* job = make_group(m_scroll, _L("Printer"));
-    m_summary = new Label(m_scroll, "");
-    m_job     = new Label(m_scroll, "");
-    m_progress = new ProgressBar(m_scroll, wxID_ANY, 100, wxDefaultPosition, FromDIP(wxSize(420, 8)));
-    m_progress->SetHeight(FromDIP(8));
-    auto* job_buttons = new wxBoxSizer(wxHORIZONTAL);
-    m_pause = make_button(m_scroll, _L("Pause"), [this] {
+    auto* camera    = new Card(m_scroll, _L("Camera"));
+    m_camera_card   = camera;
+    m_camera_button = make_button(camera, _L("Show camera"), [this] { toggle_camera(); });
+    camera->header->Add(m_camera_button, 0, wxALIGN_CENTER_VERTICAL);
+    m_camera_panel = new wxPanel(camera, wxID_ANY, wxDefaultPosition, FromDIP(wxSize(400, 300)));
+    m_camera_panel->SetMinSize(FromDIP(wxSize(400, 300)));
+    m_camera_panel->SetBackgroundColour(wxColour(CARD));
+    m_camera_panel->SetSizer(new wxBoxSizer(wxVERTICAL));
+    m_camera_panel->Hide();
+    camera->body->Add(m_camera_panel, 1, wxEXPAND);
+    left->Add(camera, 0, wxEXPAND | wxBOTTOM, 2 * gap);
+
+    auto* job  = new Card(m_scroll, _L("Current print"));
+    m_percent  = new Label(job, Label::Head_24, "");
+    job->header->Add(m_percent, 0, wxALIGN_CENTER_VERTICAL);
+    m_job      = new Label(job, Label::Head_14, "");
+    m_progress = new JobBar(job);
+    m_summary  = new Label(job, Label::Body_13, "");
+    m_pause    = make_button(job, _L("Pause"), [this] {
         if (const auto* printer = current())
             control(Lan::job(*printer, m_status.can_resume() ? Lan::JobAction::Resume : Lan::JobAction::Pause));
     });
-    m_stop = make_button(m_scroll, _L("Stop"), [this] {
+    m_stop = make_button(job, _L("Stop"), [this] {
         const auto* printer = current();
         if (printer == nullptr)
             return;
@@ -213,48 +607,40 @@ FlashforgeDevicePage::FlashforgeDevicePage(wxWindow* parent) : wxPanel(parent), 
         if (dlg.ShowModal() == wxID_YES && generation == m_generation)
             control(body);
     }, ButtonStyle::Alert);
-    m_clear_plate = make_button(m_scroll, _L("Plate is empty"), [this] {
+    m_clear_plate = make_button(job, _L("Plate is empty"), [this] {
         if (const auto* printer = current())
             control(Lan::clear_platform(*printer));
     });
     m_clear_plate->SetToolTip(_L("Confirms that the finished print was removed, so the printer accepts the next one."));
+    auto* job_buttons = new wxBoxSizer(wxHORIZONTAL);
     for (Button* button : {m_pause, m_stop, m_clear_plate})
         job_buttons->Add(button, 0, wxRIGHT, gap);
-    job->Add(m_summary, 0, wxALL | wxEXPAND, gap);
-    job->Add(m_job, 0, wxLEFT | wxRIGHT | wxBOTTOM | wxEXPAND, gap);
-    job->Add(m_progress, 0, wxLEFT | wxRIGHT | wxBOTTOM | wxEXPAND, gap);
-    job->Add(job_buttons, 0, wxLEFT | wxRIGHT | wxBOTTOM, gap);
-    left->Add(job, 0, wxEXPAND | wxBOTTOM, gap);
+    job->body->Add(m_job, 0, wxEXPAND);
+    job->body->Add(m_progress, 0, wxEXPAND | wxTOP | wxBOTTOM, gap);
+    job->body->Add(m_summary, 0, wxEXPAND | wxBOTTOM, 2 * gap);
+    job->body->Add(job_buttons);
+    left->Add(job, 0, wxEXPAND | wxBOTTOM, 2 * gap);
 
-    auto* camera   = make_group(m_scroll, _L("Camera"));
-    m_camera_panel = new wxPanel(m_scroll, wxID_ANY, wxDefaultPosition, FromDIP(wxSize(480, 360)));
-    m_camera_panel->SetMinSize(FromDIP(wxSize(480, 360)));
-    m_camera_panel->SetSizer(new wxBoxSizer(wxVERTICAL));
-    m_camera_panel->Hide();
-    m_camera_button = make_button(m_scroll, _L("Show camera"), [this] { toggle_camera(); });
-    camera->Add(m_camera_panel, 0, wxALL | wxEXPAND, gap);
-    camera->Add(m_camera_button, 0, wxALL, gap);
-    left->Add(camera, 0, wxEXPAND | wxBOTTOM, gap);
-
-    auto* files = make_group(m_scroll, _L("Files on the printer"));
-    m_file_list = new wxListBox(m_scroll, wxID_ANY, wxDefaultPosition, FromDIP(wxSize(480, 180)));
+    auto* files  = new Card(m_scroll, _L("Files on the printer"));
+    m_print_file = make_button(files, _L("Print"), [this] { print_selected_file(); }, ButtonStyle::Confirm);
+    files->header->Add(m_print_file, 0, wxRIGHT, gap);
+    files->header->Add(make_button(files, _L("Refresh"), [this] { refresh_files(); }));
+    m_file_list = new FlashforgeFileList(files);
     m_file_list->Bind(wxEVT_LISTBOX, [this](wxCommandEvent&) { update_values(); });
-    auto* file_buttons = new wxBoxSizer(wxHORIZONTAL);
-    m_print_file = make_button(m_scroll, _L("Print"), [this] { print_selected_file(); }, ButtonStyle::Confirm);
-    file_buttons->Add(m_print_file, 0, wxRIGHT, gap);
-    file_buttons->Add(make_button(m_scroll, _L("Refresh"), [this] { refresh_files(); }));
-    files->Add(m_file_list, 1, wxALL | wxEXPAND, gap);
-    files->Add(file_buttons, 0, wxLEFT | wxRIGHT | wxBOTTOM, gap);
+    files->body->Add(m_file_list, 1, wxEXPAND);
     left->Add(files, 0, wxEXPAND);
 
     m_controls = new wxPanel(m_scroll);
     m_controls->SetBackgroundColour(*wxWHITE);
     m_controls->SetSizer(new wxBoxSizer(wxVERTICAL));
 
-    auto* columns = new wxBoxSizer(wxHORIZONTAL);
-    columns->Add(left, 1, wxEXPAND | wxRIGHT, 2 * gap);
-    columns->Add(m_controls, 1, wxEXPAND);
-    m_scroll->SetSizer(columns);
+    m_columns = new wxBoxSizer(wxHORIZONTAL);
+    m_columns->Add(left, 1, wxEXPAND | wxRIGHT, 2 * gap);
+    m_columns->Add(m_controls, 1, wxEXPAND);
+    auto* content = new wxBoxSizer(wxVERTICAL);
+    content->Add(m_welcome, 1, wxEXPAND);
+    content->Add(m_columns, 1, wxEXPAND);
+    m_scroll->SetSizer(content);
 
     auto* top = new wxBoxSizer(wxVERTICAL);
     top->Add(bar, 0, wxEXPAND | wxALL, 2 * gap);
@@ -267,6 +653,7 @@ FlashforgeDevicePage::FlashforgeDevicePage(wxWindow* parent) : wxPanel(parent), 
     fill_printer_list();
     rebuild_controls();
     update_values();
+    wxGetApp().UpdateDarkUIWin(this);
 }
 
 bool FlashforgeDevicePage::Show(bool show)
@@ -374,7 +761,7 @@ void FlashforgeDevicePage::select_printer(const std::string& serial_number)
     m_polling = false;
     m_failed_polls = 0;
     m_files.clear();
-    m_file_list->Clear();
+    m_file_list->set({});
     stop_camera();
     save_printers();
     fill_printer_list();
@@ -544,15 +931,16 @@ void FlashforgeDevicePage::refresh_files()
                 std::string error;
                 if (!Lan::parse_files(reply, m_files, error))
                     set_message(from_u8(error), true);
-                m_file_list->Clear();
+                std::vector<std::pair<wxString, wxString>> rows;
                 for (const Lan::File& file : m_files) {
-                    wxString line = from_u8(file.name);
+                    wxString details;
                     if (file.printing_time_s > 0)
-                        line += "   " + duration(file.printing_time_s);
+                        details = duration(file.printing_time_s);
                     if (file.filament_g > 0)
-                        line += wxString::Format("   %.1f g", file.filament_g);
-                    m_file_list->Append(line);
+                        details += wxString::Format("   %.1f g", file.filament_g);
+                    rows.emplace_back(from_u8(file.name), details);
                 }
+                m_file_list->set(std::move(rows));
                 update_values();
             },
             [](const std::string&) {}); // poll() reports a lost connection
@@ -657,98 +1045,127 @@ void FlashforgeDevicePage::rebuild_controls()
         if (const auto* printer = current())
             control(make(*printer));
     };
-    // A row: name, live value, input and a button applying the input.
-    auto add_input = [this](wxFlexGridSizer* grid, const wxString& name, std::function<wxString()> value, int max,
-                                 std::function<void(int)> apply) {
-        grid->Add(new Label(m_controls, name), 0, wxALIGN_CENTER_VERTICAL);
-        auto* live = new Label(m_controls, "");
-        live->SetMinSize(FromDIP(wxSize(100, -1)));
-        grid->Add(live, 0, wxALIGN_CENTER_VERTICAL);
-        auto* input = new TextInput(m_controls, "", "", "", wxDefaultPosition, FromDIP(wxSize(70, 26)), wxTE_PROCESS_ENTER);
-        grid->Add(input, 0, wxALIGN_CENTER_VERTICAL);
-        auto commit = [this, input, max, apply] {
-            long number = 0;
-            if (!input->GetTextCtrl()->GetValue().Trim().Trim(false).ToLong(&number) || number < 0 || number > max) {
-                // Deferred, as every dialog opened from here: a poll during the dialog may rebuild the
-                // controls and destroy the one whose event is being handled.
-                CallAfter([this, max] { show_error(this, wxString::Format(_L("Enter a whole number from 0 to %d."), max)); });
-                return;
-            }
-            apply(int(number));
-            input->GetTextCtrl()->Clear();
-        };
-        input->GetTextCtrl()->Bind(wxEVT_TEXT_ENTER, [commit](wxCommandEvent&) { commit(); });
-        grid->Add(make_button(m_controls, _L("Set"), commit), 0, wxALIGN_CENTER_VERTICAL);
-        m_updaters.push_back([live, value] { live->SetLabel(value()); });
-    };
-    auto new_grid = [gap] { return new wxFlexGridSizer(4, gap, 2 * gap); };
-    // Call before creating the contents: a static box covers siblings created before it.
-    auto add_group = [&](const wxString& title, auto* content) {
-        auto* group = make_group(m_controls, title);
-        group->Add(content, 0, wxALL | wxEXPAND, gap);
-        sizer->Add(group, 0, wxEXPAND | wxBOTTOM, gap);
-        return content;
-    };
-    auto heater_text = [](const Lan::Heater& heater) {
-        return wxString::Format("%.0f / %.0f ", heater.current, heater.target) + _L("\u2103");
+    auto add_card = [&](const wxString& title) {
+        auto* card = new Card(m_controls, title);
+        sizer->Add(card, 0, wxEXPAND | wxBOTTOM, 2 * gap);
+        return card;
     };
 
-    auto* heaters = add_group(_L("Temperature"), new_grid());
+    auto* heaters = add_card(_L("Temperatures"));
+    auto* dials   = new wxWrapSizer(wxHORIZONTAL, wxREMOVE_LEADING_SPACES);
+    heaters->body->Add(dials, 0, wxEXPAND);
+    auto add_dial = [&](const wxString& name, int max, std::function<Lan::Heater()> value, std::function<void(int)> apply) {
+        // Deferred, as every dialog opened from here: a poll during the dialog may rebuild the
+        // controls and destroy the one whose event is being handled.
+        auto* dial = new HeaterDial(heaters, name, max, [=] { CallAfter([=] { ask_temperature(name, max, apply); }); });
+        dials->Add(dial, 0, wxRIGHT | wxBOTTOM, gap);
+        m_updaters.push_back([=] { dial->set(value()); });
+    };
     for (size_t i = 0; i < m_status.nozzles.size(); ++i)
-        add_input(heaters, m_status.nozzles.size() == 1 ? _L("Nozzle") : wxString::Format(_L("Nozzle %d"), int(i) + 1),
-                  [=] { return i < m_status.nozzles.size() ? heater_text(m_status.nozzles[i]) : wxString(); }, caps.max_nozzle_temp,
-                  [=](int v) { send([&](const auto& p) { return Lan::set_nozzle(p, model, i, v); }); });
-    add_input(heaters, _L("Bed"), [=] { return heater_text(m_status.bed); }, caps.max_bed_temp,
-              [=](int v) { send([&](const auto& p) { return Lan::set_bed(p, model, v); }); });
+        add_dial(m_status.nozzles.size() == 1 ? _L("Nozzle") : wxString::Format(_L("Nozzle %d"), int(i) + 1), caps.max_nozzle_temp,
+                 [=] { return i < m_status.nozzles.size() ? m_status.nozzles[i] : Lan::Heater{}; },
+                 [=](int v) { send([&](const auto& p) { return Lan::set_nozzle(p, model, i, v); }); });
+    add_dial(_L("Bed"), caps.max_bed_temp, [=] { return m_status.bed; },
+             [=](int v) { send([&](const auto& p) { return Lan::set_bed(p, model, v); }); });
     if (caps.max_chamber_temp > 0)
-        add_input(heaters, _L("Chamber"), [=] { return m_status.chamber ? heater_text(*m_status.chamber) : wxString("-"); }, caps.max_chamber_temp,
-                  [=](int v) { send([&](const auto& p) { return Lan::set_chamber(p, model, v); }); });
+        add_dial(_L("Chamber"), caps.max_chamber_temp, [=] { return m_status.chamber.value_or(Lan::Heater{}); },
+                 [=](int v) { send([&](const auto& p) { return Lan::set_chamber(p, model, v); }); });
 
-    auto* tuning = add_group(_L("Adjust"), new_grid());
-    add_input(tuning, _L("Speed"), [=] { return wxString::Format("%d %%", m_status.speed_percent); }, 150,
-              [=](int v) { send([&](const auto& p) { return Lan::set_speed(p, v); }); });
-    auto fan_text = [caps](int value) { return wxString::Format("%d %%", int(std::lround(100. * value / caps.fan_scale))); };
-    add_input(tuning, _L("Part cooling fan"), [=] { return fan_text(m_status.cooling_fan); }, 100,
-              [=](int v) { send([&](const auto& p) { return Lan::set_cooling_fan(p, model, v); }); });
+    if (!m_status.slots.empty()) {
+        auto* station = add_card(_L("Filament slots"));
+        auto* row     = new wxWrapSizer(wxHORIZONTAL, wxREMOVE_LEADING_SPACES);
+        station->body->Add(row, 0, wxEXPAND);
+        for (size_t i = 0; i < m_status.slots.size(); ++i) {
+            const int             slot = m_status.slots[i].slot_id;
+            std::function<void()> edit;
+            if (caps.slot_config)
+                edit = [this, i] { CallAfter([this, i] { edit_slot(i); }); };
+            auto* column = new wxBoxSizer(wxVERTICAL);
+            auto* bubble = new SlotBubble(station, std::move(edit));
+            column->Add(bubble, 0, wxEXPAND);
+            m_updaters.push_back([=] {
+                if (i < m_status.slots.size())
+                    bubble->set(m_status.slots[i], m_status.current_slot == slot);
+            });
+            if (caps.slot_feed)
+                for (const auto action : {Lan::FeedAction::Load, Lan::FeedAction::Unload}) {
+                    auto* button = make_button(station, action == Lan::FeedAction::Load ? _L("Load") : _L("Unload"),
+                                               [=] { send([&](const auto& p) { return Lan::feed_slot(p, slot, action); }); });
+                    column->Add(button, 0, wxEXPAND | wxTOP, gap / 2);
+                    m_updaters.push_back([=] {
+                        button->Enable(m_status.idle() && !m_status.station_busy && i < m_status.slots.size() && m_status.slots[i].has_filament);
+                    });
+                }
+            row->Add(column, 0, wxRIGHT | wxBOTTOM, gap);
+        }
+        if (caps.slot_feed) {
+            auto* cancel = make_button(station, _L("Cancel loading"), [=] {
+                send([&](const auto& p) { return Lan::feed_slot(p, m_status.current_slot, Lan::FeedAction::Cancel); });
+            });
+            station->body->Add(cancel, 0, wxTOP, gap);
+            m_updaters.push_back([=] { cancel->Enable(m_status.station_busy); });
+        }
+    }
+
+    auto* tuning     = add_card(_L("Controls"));
+    auto  add_slider = [&](const wxString& name, int min, int max, std::function<int()> value, std::function<void(int)> apply) {
+        auto* slider = new PillSlider(tuning, name, min, max, std::move(apply));
+        tuning->body->Add(slider, 0, wxEXPAND | wxBOTTOM, gap);
+        m_updaters.push_back([=] { slider->set(value()); });
+    };
+    auto fan = [caps](int value) { return int(std::lround(100. * value / caps.fan_scale)); };
+    add_slider(_L("Speed"), 10, 150, [=] { return m_status.speed_percent; }, [=](int v) { send([&](const auto& p) { return Lan::set_speed(p, v); }); });
+    add_slider(_L("Part cooling fan"), 0, 100, [=] { return fan(m_status.cooling_fan); },
+               [=](int v) { send([&](const auto& p) { return Lan::set_cooling_fan(p, model, v); }); });
     if (caps.chamber_fan)
-        add_input(tuning, _L("Chamber fan"), [=] { return fan_text(m_status.chamber_fan); }, 100,
-                  [=](int v) { send([&](const auto& p) { return Lan::set_chamber_fan(p, model, v); }); });
+        add_slider(_L("Chamber fan"), 0, 100, [=] { return fan(m_status.chamber_fan); },
+                   [=](int v) { send([&](const auto& p) { return Lan::set_chamber_fan(p, model, v); }); });
+
     // Z offset in steps, so that no mistyped number drives the nozzle into the plate.
-    tuning->Add(new Label(m_controls, _L("Z offset")), 0, wxALIGN_CENTER_VERTICAL);
-    auto* z_live = new Label(m_controls, "");
-    tuning->Add(z_live, 0, wxALIGN_CENTER_VERTICAL);
-    auto z_step = [=](double step) { send([&](const auto& p) { return Lan::set_z_offset(p, m_status.z_offset + step); }); };
-    auto* z_down = make_button(m_controls, "-0.025", [=] { z_step(-0.025); });
-    auto* z_up   = make_button(m_controls, "+0.025", [=] { z_step(0.025); });
-    tuning->Add(z_down);
-    tuning->Add(z_up);
+    auto* z_row  = new wxBoxSizer(wxHORIZONTAL);
+    auto* z_live = new Label(tuning, Label::Head_14, "");
+    z_live->SetMinSize(FromDIP(wxSize(80, -1)));
+    auto  z_step = [=](double step) { send([&](const auto& p) { return Lan::set_z_offset(p, m_status.z_offset + step); }); };
+    auto* z_down = make_button(tuning, wxString::FromUTF8("−0.025"), [=] { z_step(-0.025); });
+    auto* z_up   = make_button(tuning, "+0.025", [=] { z_step(0.025); });
+    z_row->Add(new Label(tuning, _L("Z offset")), 1, wxALIGN_CENTER_VERTICAL);
+    z_row->Add(z_live, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, gap);
+    z_row->Add(z_down, 0, wxRIGHT, gap);
+    z_row->Add(z_up);
+    tuning->body->Add(z_row, 0, wxEXPAND | wxTOP | wxBOTTOM, gap);
     m_updaters.push_back([=] {
         z_live->SetLabel(wxString::Format("%.3f mm", m_status.z_offset));
         z_down->Enable(m_status.can_pause());
         z_up->Enable(m_status.can_pause());
     });
 
-    wxWrapSizer* switches = nullptr;
-    if (m_status.light || caps.filtration || caps.clear_error)
-        switches = add_group(_L("Accessories"), new wxWrapSizer(wxHORIZONTAL, wxREMOVE_LEADING_SPACES));
-    auto add_switch = [&](const wxString& on, const wxString& off, std::function<bool()> state, std::function<void(bool)> apply) {
-        auto* button = make_button(m_controls, on, [state, apply] { apply(!state()); });
+    auto* switches = new wxWrapSizer(wxHORIZONTAL, wxREMOVE_LEADING_SPACES);
+    tuning->body->Add(switches, 0, wxEXPAND | wxTOP, gap);
+    // Pink while the thing is on.
+    auto add_switch = [&](const wxString& name, std::function<bool()> state, std::function<void(bool)> apply) {
+        auto* button = make_button(tuning, name, [state, apply] { apply(!state()); });
         switches->Add(button, 0, wxRIGHT | wxBOTTOM, gap);
-        m_updaters.push_back([=] { button->SetLabel(state() ? off : on); });
+        m_updaters.push_back([=, shown = -1]() mutable {
+            const bool on = state();
+            if (shown == int(on))
+                return;
+            shown = on;
+            button->SetLabel(name + ": " + (on ? _L("On") : _L("Off")));
+            button->SetStyle(on ? ButtonStyle::Confirm : ButtonStyle::Regular, ButtonType::Choice);
+            tuning->Layout();
+        });
     };
     if (m_status.light)
-        add_switch(_L("Turn light on"), _L("Turn light off"), [=] { return m_status.light.value_or(false); },
+        add_switch(_L("Light"), [=] { return m_status.light.value_or(false); },
                    [=](bool on) { send([&](const auto& p) { return Lan::set_light(p, on); }); });
     if (caps.filtration) {
         auto internal = [=] { return m_status.internal_fan.value_or(false); };
         auto external = [=] { return m_status.external_fan.value_or(false); };
-        add_switch(_L("Turn internal filtration on"), _L("Turn internal filtration off"), internal,
-                   [=](bool on) { send([&](const auto& p) { return Lan::set_filtration(p, on, external()); }); });
-        add_switch(_L("Turn external filtration on"), _L("Turn external filtration off"), external,
-                   [=](bool on) { send([&](const auto& p) { return Lan::set_filtration(p, internal(), on); }); });
+        add_switch(_L("Internal filtration"), internal, [=](bool on) { send([&](const auto& p) { return Lan::set_filtration(p, on, external()); }); });
+        add_switch(_L("External filtration"), external, [=](bool on) { send([&](const auto& p) { return Lan::set_filtration(p, internal(), on); }); });
     }
     if (caps.clear_error) {
-        auto* button = make_button(m_controls, _L("Clear error"), [=] {
+        auto* button = make_button(tuning, _L("Clear error"), [=] {
             send([&](const auto& p) { return Lan::clear_error(p, m_status.error_code); });
         });
         switches->Add(button, 0, wxRIGHT | wxBOTTOM, gap);
@@ -756,81 +1173,65 @@ void FlashforgeDevicePage::rebuild_controls()
     }
 
     if (caps.motion) {
-        auto* rows     = add_group(_L("Motion"), new wxBoxSizer(wxVERTICAL));
-        auto  add_move = [&](wxSizer* row, const wxString& label, std::function<void()> action, std::function<bool()> allowed) {
-            auto* button = make_button(m_controls, label, std::move(action));
-            row->Add(button, 0, wxRIGHT | wxBOTTOM, gap);
+        auto* motion = add_card(_L("Movement"));
+        auto* pad    = new wxGridBagSizer(gap / 2, gap / 2);
+        motion->body->Add(pad, 0, wxALIGN_CENTER);
+        auto add_move = [&](const wxString& label, wxGBPosition at, std::function<void()> action, std::function<bool()> allowed,
+                            ButtonStyle style = ButtonStyle::Regular) {
+            auto* button = make_button(motion, label, std::move(action), style);
+            button->SetMinSize(FromDIP(wxSize(56, 36)));
+            pad->Add(button, at, wxDefaultSpan, wxEXPAND);
             m_updaters.push_back([button, allowed] { button->Enable(allowed()); });
         };
         auto idle = [=] { return m_status.idle(); };
         auto hot  = [=] { return m_status.idle() && !m_status.nozzles.empty() && m_status.nozzles[0].current >= MIN_EXTRUDE_TEMP; };
-        auto* first = new wxBoxSizer(wxHORIZONTAL);
-        add_move(first, _L("Home all axes"), [=] { send([](const auto& p) { return Lan::home(p); }); }, idle);
-        rows->Add(first);
-        for (const char axis : {'x', 'y', 'z'}) {
-            auto* row = new wxBoxSizer(wxHORIZONTAL);
-            for (const int mm : {-10, -1, 1, 10})
-                add_move(row, wxString::Format("%c %+d", wxChar(axis - 'a' + 'A'), mm),
-                         [=] { send([&](const auto& p) { return Lan::move(p, axis, mm); }); }, idle);
-            rows->Add(row);
-        }
+        auto axis = [&](char name, int mm, int row, int column) {
+            add_move(wxString::Format("%c %+d", wxChar(name - 'a' + 'A'), mm), wxGBPosition(row, column),
+                     [=] { send([&](const auto& p) { return Lan::move(p, name, mm); }); }, idle);
+        };
+        axis('y', 10, 0, 2);
+        axis('y', 1, 1, 2);
+        axis('x', -10, 2, 0);
+        axis('x', -1, 2, 1);
+        add_move(_L("Home"), wxGBPosition(2, 2), [=] { send([](const auto& p) { return Lan::home(p); }); }, idle, ButtonStyle::Confirm);
+        axis('x', 1, 2, 3);
+        axis('x', 10, 2, 4);
+        axis('y', -1, 3, 2);
+        axis('y', -10, 4, 2);
+        pad->Add(2 * gap, 1, wxGBPosition(0, 5));
+        axis('z', 10, 0, 6);
+        axis('z', 1, 1, 6);
+        axis('z', -1, 3, 6);
+        axis('z', -10, 4, 6);
         auto* row = new wxBoxSizer(wxHORIZONTAL);
-        add_move(row, _L("Retract 10 mm"), [=] { send([](const auto& p) { return Lan::extrude(p, -10); }); }, hot);
-        add_move(row, _L("Extrude 10 mm"), [=] { send([](const auto& p) { return Lan::extrude(p, 10); }); }, hot);
-        rows->Add(row);
-    }
-
-    if (!m_status.slots.empty()) {
-        auto* box  = add_group(_L("Material station"), new wxBoxSizer(wxVERTICAL));
-        auto* grid = new wxFlexGridSizer(caps.slot_feed ? 5 : 3, gap, gap);
-        for (size_t i = 0; i < m_status.slots.size(); ++i) {
-            const int slot   = m_status.slots[i].slot_id;
-            auto*     color  = new wxStaticBitmap(m_controls, wxID_ANY, swatch(this, m_status.slots[i].material_color));
-            auto*     label  = new Label(m_controls, "");
-            label->SetMinSize(FromDIP(wxSize(150, -1)));
-            grid->Add(color, 0, wxALIGN_CENTER_VERTICAL);
-            grid->Add(label, 0, wxALIGN_CENTER_VERTICAL);
-            m_updaters.push_back([=, shown = m_status.slots[i].material_color]() mutable {
-                if (i >= m_status.slots.size())
-                    return;
-                const auto& s = m_status.slots[i];
-                if (shown != s.material_color) {
-                    shown = s.material_color;
-                    color->SetBitmap(swatch(this, shown));
-                }
-                wxString text = wxString::Format("%d: ", slot) + (s.has_filament ? from_u8(s.material_name) : _L("Empty"));
-                if (m_status.current_slot == slot)
-                    text += " (" + _L("in use") + ")";
-                label->SetLabel(text);
-            });
-            if (caps.slot_config)
-                grid->Add(make_button(m_controls, _L("Edit"), [this, i] { CallAfter([this, i] { edit_slot(i); }); }));
-            else
-                grid->AddSpacer(0);
-            if (caps.slot_feed)
-                for (const auto action : {Lan::FeedAction::Load, Lan::FeedAction::Unload}) {
-                    auto* button = make_button(m_controls, action == Lan::FeedAction::Load ? _L("Load") : _L("Unload"),
-                                               [=] { send([&](const auto& p) { return Lan::feed_slot(p, slot, action); }); });
-                    grid->Add(button);
-                    m_updaters.push_back([=] {
-                        button->Enable(m_status.idle() && !m_status.station_busy && i < m_status.slots.size() && m_status.slots[i].has_filament);
-                    });
-                }
+        for (const int mm : {-10, 10}) {
+            auto* button = make_button(motion, mm < 0 ? _L("Retract 10 mm") : _L("Extrude 10 mm"),
+                                       [=] { send([&](const auto& p) { return Lan::extrude(p, mm); }); });
+            row->Add(button, 0, wxLEFT | wxRIGHT, gap / 2);
+            m_updaters.push_back([=] { button->Enable(hot()); });
         }
-        box->Add(grid);
-        if (caps.slot_feed) {
-            auto* cancel = make_button(m_controls, _L("Cancel loading"), [=] {
-                send([&](const auto& p) { return Lan::feed_slot(p, m_status.current_slot, Lan::FeedAction::Cancel); });
-            });
-            box->Add(cancel, 0, wxTOP, gap);
-            m_updaters.push_back([=] { cancel->Enable(m_status.station_busy); });
-        }
+        motion->body->Add(row, 0, wxALIGN_CENTER | wxTOP, 2 * gap);
     }
 
     wxGetApp().UpdateDarkUIWin(m_controls);
     m_controls->Layout();
     m_scroll->FitInside();
     Layout();
+}
+
+void FlashforgeDevicePage::ask_temperature(const wxString& name, int max, const std::function<void(int)>& apply)
+{
+    const unsigned generation = m_generation;
+    FormDialog     dlg(this, name);
+    TextInput*     input = dlg.add_text(_L("Temperature"), "");
+    if (!dlg.run(wxString::Format(_L("Enter a whole number from 0 to %d."), max) + " " + _L("0 turns the heater off.")) || generation != m_generation || !m_online)
+        return;
+    long number = 0;
+    if (!from_u8(text_of(input)).ToLong(&number) || number < 0 || number > max) {
+        show_error(this, wxString::Format(_L("Enter a whole number from 0 to %d."), max));
+        return;
+    }
+    apply(int(number));
 }
 
 void FlashforgeDevicePage::update_values()
@@ -844,33 +1245,51 @@ void FlashforgeDevicePage::update_values()
     m_clear_plate->Enable(m_online && m_status.needs_plate_clearing());
     m_print_file->Enable(m_online && m_status.idle() && m_file_list->GetSelection() != wxNOT_FOUND);
     const auto* printer = current();
+    // Models without a camera, such as the AD5X, get no empty card.
+    const bool camera = has_printer && (m_camera != nullptr || !m_online || !m_status.camera_url.empty());
+    if (m_welcome->IsShown() == has_printer || m_camera_card->IsShown() != camera) {
+        m_scroll->GetSizer()->Show(m_welcome, !has_printer);
+        m_scroll->GetSizer()->Show(m_columns, has_printer, true);
+        m_camera_card->Show(camera);
+        m_camera_panel->Show(m_camera != nullptr);
+        m_scroll->Layout();
+        m_scroll->FitInside();
+    }
     m_camera_button->Enable(m_camera != nullptr || (m_online && printer != nullptr && !Lan::camera_stream(*printer, m_status.camera_url).empty()));
 
-    wxString summary, job;
-    if (!has_printer)
-        summary = _L("Add a FlashForge printer, or let OrcaSlicer find it on your network.");
-    else if (m_online) {
-        summary = from_u8(m_status.model_name.empty() ? m_status.name : m_status.model_name);
-        if (!m_status.firmware.empty())
-            summary += "\n" + _L("Firmware") + ": " + from_u8(m_status.firmware);
-        if (m_status.door_open.value_or(false) && m_status.model != Lan::Model::Creator5)
-            summary += "\n" + _L("The door is open.");
-        if (!m_status.error_code.empty())
-            summary += "\n" + _L("Error") + ": " + from_u8(m_status.error_code);
+    wxString summary, job, percent;
+    if (m_online) {
+        wxArrayString lines;
         if (!m_status.job_name.empty()) {
-            job = from_u8(m_status.job_name) + wxString::Format("   %.0f %%", 100 * m_status.progress);
+            job     = from_u8(m_status.job_name);
+            percent = wxString::Format("%.0f %%", 100 * m_status.progress);
+            wxString line;
             if (m_status.layer_count > 0)
-                job += "\n" + _L("Layer") + wxString::Format(": %d / %d", m_status.layer, m_status.layer_count);
+                line = _L("Layer") + wxString::Format(" %d / %d", m_status.layer, m_status.layer_count);
             if (m_status.job_active())
-                job += "\n" + _L("Time left") + ": " + duration(m_status.remaining_s);
-        }
+                line += (line.empty() ? "" : "   ") + _L("Time left") + ": " + duration(m_status.remaining_s);
+            if (!line.empty())
+                lines.push_back(line);
+        } else
+            job = _L("Nothing is printing.");
+        if (!m_status.error_code.empty())
+            lines.push_back(_L("Error") + ": " + from_u8(m_status.error_code));
+        if (m_status.door_open.value_or(false) && m_status.model != Lan::Model::Creator5)
+            lines.push_back(_L("The door is open."));
+        wxString about = from_u8(m_status.model_name.empty() ? m_status.name : m_status.model_name);
+        if (!m_status.firmware.empty())
+            about += "   " + _L("Firmware") + " " + from_u8(m_status.firmware);
+        lines.push_back(about);
+        summary = wxJoin(lines, '\n', 0);
     }
-    if (m_summary->GetLabel() != summary || m_job->GetLabel() != job) {
+    if (m_summary->GetLabel() != summary || m_job->GetLabel() != job || m_percent->GetLabel() != percent) {
         m_summary->SetLabel(summary);
         m_job->SetLabel(job);
+        m_percent->SetLabel(percent);
+        m_job->GetParent()->Layout();
         m_scroll->Layout();
     }
-    m_progress->SetValue(m_online ? int(std::lround(100 * m_status.progress)) : 0);
+    static_cast<JobBar*>(m_progress)->set(m_online ? m_status.progress : 0);
     if (m_online)
         for (const auto& update : m_updaters)
             update();
@@ -878,10 +1297,7 @@ void FlashforgeDevicePage::update_values()
 
 void FlashforgeDevicePage::set_message(const wxString& text, bool is_error)
 {
-    m_message->SetForegroundColour(StateColor::darkModeColorFor(is_error ? wxColour("#E14747") : wxColour("#6B6B6B")));
-    if (m_message->GetLabel() != text)
-        m_message->SetLabel(text);
-    m_message->Refresh();
+    static_cast<StatusChip*>(m_chip)->set(text, is_error ? ALERT : m_online ? ACCENT : DIMMED);
 }
 
 void FlashforgeDevicePage::toggle_camera()
