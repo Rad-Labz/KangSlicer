@@ -175,6 +175,7 @@ private:
     GLModel m_logo_triangles;
     GLModel m_gridlines;
     GLModel m_gridlines_bolder;
+    GLModel m_outline; // neon edge of the selected plate
     std::vector<GLModel> m_imex_copy_zones;        // blue tint (Wong #56B4E9)
     std::vector<GLModel> m_imex_mirror_zones;      // orange tint (Wong #E69F00)
     std::vector<BoundingBoxf3> m_imex_secondary_zone_boxes; // secondary (copy/mirror) zone rects — objects blocked here

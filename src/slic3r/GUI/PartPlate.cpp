@@ -1629,6 +1629,7 @@ static void init_raycaster_from_model(PickingModel& model)
 void PartPlate::calc_gridlines(const ExPolygon& poly, const BoundingBox& pp_bbox) {
     m_gridlines.reset();
     m_gridlines_bolder.reset();
+    m_outline.reset();
 
     // calculate and generate grid
     int   step          = Bed_2D::calculate_grid_step(pp_bbox, scale_(1.00));
@@ -1644,6 +1645,9 @@ void PartPlate::calc_gridlines(const ExPolygon& poly, const BoundingBox& pp_bbox
 
 	if (!init_model_from_lines(m_gridlines       , lines_thin, GROUND_Z_GRIDLINE))
 		BOOST_LOG_TRIVIAL(error) << __FUNCTION__ << "Unable to create bed grid lines\n";
+
+	if (!init_model_from_lines(m_outline, contour_lines, GROUND_Z_GRIDLINE))
+		BOOST_LOG_TRIVIAL(error) << __FUNCTION__ << "Unable to create the plate outline\n";
 
 	if (!init_model_from_lines(m_gridlines_bolder, lines_bold, GROUND_Z_GRIDLINE))
 		BOOST_LOG_TRIVIAL(error) << __FUNCTION__ << "Unable to create bed grid lines\n";
@@ -2510,6 +2514,15 @@ void PartPlate::render_grid(bool bottom) {
 
     m_gridlines_bolder.set_color(color);
     m_gridlines_bolder.render();
+
+    if (m_selected && !bottom) {
+#if !SLIC3R_OPENGL_ES
+        if (OpenGLManager::get_gl_info().is_core_profile())
+#endif // !SLIC3R_OPENGL_ES
+            shader->set_uniform("width", 2.f);
+        m_outline.set_color(ColorRGBA::ORCA());
+        m_outline.render();
+    }
 
     shader->stop_using();
 }
@@ -4323,7 +4336,7 @@ void PartPlate::generate_plate_name_texture()
     auto l = Label::sysFont(size, true);
     wxFont* font = &l;
 
-	wxColour foreground(0xf2, 0x75, 0x4e, 0xff);
+	wxColour foreground(0xff, 0x2d, 0x9b, 0xff);
 	if (!m_name_texture.generate_from_text_string(text.ToUTF8().data(), *font, *wxBLACK, foreground)) {
 		BOOST_LOG_TRIVIAL(error) << "PartPlate::generate_plate_name_texture(): generate_from_text_string() failed";
 		return;
@@ -6303,7 +6316,7 @@ void PartPlateList::generate_icon_textures()
 			else
 				file_name = std::to_string(i+1);
 
-			wxColour foreground(0xf2, 0x75, 0x4e, 0xff);
+			wxColour foreground(0xff, 0x2d, 0x9b, 0xff);
 			if (!m_idx_textures[i].generate_from_text_string(file_name, *font, *wxBLACK, foreground)) {
 				BOOST_LOG_TRIVIAL(error) << __FUNCTION__ << boost::format(":load file %1% failed") % file_name;
 			}

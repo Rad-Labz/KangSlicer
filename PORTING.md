@@ -76,4 +76,5 @@ Do not ship these profiles while start G-code depends on anything Orca cannot ev
 - `scripts/kang_theme.py` recolours sources, web pages and icons. Run it again after merging a newer OrcaSlicer.
 - Texts and translations keep saying OrcaSlicer; `I18N.hpp` replaces the name when they are shown.
 - `SLIC3R_APP_KEY` stays `OrcaSlicer`: it names the settings folder and tags 3MF files.
+- G-code and web requests keep the name OrcaSlicer too (`header_slic3r_generated`), because printers and other programs read it.
 - The update check is off, because it would offer OrcaSlicer's releases.

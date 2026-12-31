@@ -104,7 +104,8 @@ public:
         if (!title.empty())
             header->Add(new Label(this, Label::Head_16, title), 1, wxALIGN_CENTER_VERTICAL);
         top->Add(header, 0, wxEXPAND | wxLEFT | wxRIGHT | wxTOP, FromDIP(18));
-        top->Add(body, 1, wxEXPAND | wxALL, FromDIP(18));
+        top->Add(body, 1, wxEXPAND | wxLEFT | wxRIGHT | wxTOP, FromDIP(18));
+        top->AddSpacer(FromDIP(18)); // stays when everything in the body is hidden
         SetSizer(top);
     }
 

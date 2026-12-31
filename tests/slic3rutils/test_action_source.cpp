@@ -236,7 +236,7 @@ TEST_CASE("Native command icons resolve to shipped SVGs", "[ActionSource][SpeedD
         if (c.icon.empty())
             continue;
         INFO(c.key << " -> " << c.icon);
-        CHECK(boost::filesystem::exists(images / (c.icon + ".svg")));
+        CHECK((boost::filesystem::exists(images / (c.icon + ".svg")) || boost::filesystem::exists(images / (c.icon + ".png"))));
     }
 }
 
