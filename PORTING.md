@@ -14,7 +14,10 @@ under another name. Check before porting.
   Its main controls were tried on Linux against a simulated AD5X.
 - Bambu Lab tab brings up Bambu's agent whichever preset is selected.
 - Home page: Bambu Studio's menu (Library, Recently opened, Online Models, MakerLab, Maker's Supply).
-  `GUI/BambuWebPane.*` shows MakerWorld's pages and answers what they ask of the app. Not tried signed in.
+  `GUI/BambuWebPane.*` shows MakerWorld's pages and answers what they ask of the app.
+  Browsing, searching and the page shown without internet were tried on Linux without an account.
+  Not tried: anything signed in, opening a model in the app, MakerLab exports, and all of it on Windows.
+- Bambu Lab tab in the look of the FlashForge page, tried on Linux against a simulated P1S.
 
 On a real Creator 5 (2026-12-30), connecting, the light, the camera, and heating the bed and one nozzle work, as
 reported by the person at the printer. A multi-colour print sent to it finished without a fault. Pausing, resuming,
