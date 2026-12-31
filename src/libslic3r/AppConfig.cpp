@@ -428,9 +428,9 @@ void AppConfig::set_defaults()
         set_bool("show_center_of_mass", false);
 
     // KangSlicer's look is dark. Settings from before it switch once; the user can switch back.
-    if (get("dark_color_mode").empty() || get("kang_theme").empty())
+    if (get("dark_color_mode").empty() || get("kang_theme") != "2")
         set("dark_color_mode", "1");
-    set("kang_theme", "1");
+    set("kang_theme", "2");
 
 #ifdef _WIN32
 
@@ -868,6 +868,9 @@ std::string AppConfig::load(bool read_only)
         if (!recovered)
             return err.what();
     }
+
+    // Set by the constructor's defaults; only the file can tell whether it has been switched to dark.
+    m_storage["app"].erase("kang_theme");
 
     try {
         for (auto it = j.begin(); it != j.end(); it++) {

@@ -66,6 +66,25 @@ TEST_CASE("AppConfig network version helpers", "[AppConfig]") {
     }
 }
 
+TEST_CASE("Light settings switch to the dark look once", "[AppConfig]")
+{
+    ScopedDataDir data_dir("dark-once");
+    save_main_thread_id();
+    // Without the flag, or with the one of the first attempt, which never switched anything.
+    const std::string flag = GENERATE("", R"(, "kang_theme": "1")");
+    AppConfig         config;
+    std::ofstream(config.config_path()) << R"({"app": {"dark_color_mode": "0")" << flag << "}}";
+
+    REQUIRE(config.load().empty());
+    CHECK(config.get("dark_color_mode") == "1");
+
+    config.set("dark_color_mode", "0");
+    config.save();
+    AppConfig reloaded;
+    REQUIRE(reloaded.load().empty());
+    CHECK(reloaded.get("dark_color_mode") == "0");
+}
+
 TEST_CASE("Local machine agent replacements survive save and reload", "[AppConfig]")
 {
     ScopedDataDir data_dir("local-machine");
