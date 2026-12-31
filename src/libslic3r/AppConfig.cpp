@@ -427,6 +427,11 @@ void AppConfig::set_defaults()
     if (get("show_center_of_mass").empty())
         set_bool("show_center_of_mass", false);
 
+    // KangSlicer's look is dark. Settings from before it switch once; the user can switch back.
+    if (get("dark_color_mode").empty() || get("kang_theme").empty())
+        set("dark_color_mode", "1");
+    set("kang_theme", "1");
+
 #ifdef _WIN32
 
 //#ifdef SUPPORT_3D_CONNEXION
@@ -434,10 +439,6 @@ void AppConfig::set_defaults()
         set_bool("use_legacy_3DConnexion", true);
 //#endif
 
-#ifdef SUPPORT_DARK_MODE
-    if (get("dark_color_mode").empty())
-        set("dark_color_mode", "0");
-#endif
 
 //#ifdef SUPPORT_SYS_MENU
     if (get("sys_menu_enabled").empty())

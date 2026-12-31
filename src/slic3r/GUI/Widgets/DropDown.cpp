@@ -58,9 +58,9 @@ DropDown::DropDown(std::vector<Item> &items)
     , border_color(0xDBDBDB)
     , text_color(std::make_pair(0x909090, (int) StateColor::Disabled),
         std::make_pair(0x363636, (int) StateColor::Normal))
-    , selector_border_color(std::make_pair(0x009688, (int) StateColor::Hovered),
+    , selector_border_color(std::make_pair(0xFF2D9B, (int) StateColor::Hovered),
         std::make_pair(*wxWHITE, (int) StateColor::Normal))
-    , selector_background_color(std::make_pair(0xBFE1DE, (int) StateColor::Checked), // ORCA updated background color for checked item
+    , selector_background_color(std::make_pair(0xFFC9E4, (int) StateColor::Checked), // ORCA updated background color for checked item
         std::make_pair(*wxWHITE, (int) StateColor::Normal))
 {
 }
@@ -336,7 +336,7 @@ void DropDown::render(wxDC &dc)
                 dc.SetBrush(wxBrush(selector_background_color.colorForStates(states | StateColor::Checked)));
             dc.SetPen(wxPen(selector_border_color.colorForStates(states)));
             rcContent.Deflate(4, 1);
-            dc.DrawRectangle(rcContent);
+            dc.DrawRoundedRectangle(rcContent, FromDIP(8));
             rcContent.Inflate(4, 1);
         }
         rcContent.y = offset.y;
@@ -348,7 +348,7 @@ void DropDown::render(wxDC &dc)
             dc.SetBrush(wxBrush(selector_background_color.colorForStates(states | StateColor::Checked)));
             dc.SetPen(wxPen(selector_background_color.colorForStates(states)));
             rcContent.Deflate(4, 1);
-            dc.DrawRectangle(rcContent);
+            dc.DrawRoundedRectangle(rcContent, FromDIP(8));
             rcContent.Inflate(4, 1);
         }
         rcContent.y = offset.y;

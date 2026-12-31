@@ -1,10 +1,19 @@
 <div align="center">
 
-<picture>
-  <img alt="OrcaSlicer logo" src="resources/images/OrcaSlicer.png" width="15%" height="15%">
-</picture>
+<img alt="KangSlicer logo" src="resources/images/OrcaSlicer.png" width="180">
 
-<a href="https://trendshift.io/repositories/15552" target="_blank"><img src="https://trendshift.io/api/badge/repositories/15552" alt="OrcaSlicer%2FOrcaSlicer | Trendshift" style="width: 250px; height: 55px;" width="250" height="55"/></a>
+# KangSlicer
+
+OrcaSlicer with LAN control of FlashForge printers and separate pages for FlashForge and Bambu Lab printers.<br>
+KangSlicer is an independent fork and not affiliated with OrcaSlicer, FlashForge or Bambu Lab. What is ported: [PORTING.md](PORTING.md).
+
+</div>
+
+The rest of this page is OrcaSlicer's own README.
+
+---
+
+<div align="center">
 
 [![GitHub Repo stars](https://img.shields.io/github/stars/OrcaSlicer/OrcaSlicer)](https://github.com/OrcaSlicer/OrcaSlicer/stargazers) [![Build all](https://img.shields.io/github/actions/workflow/status/OrcaSlicer/OrcaSlicer/main_build_status.yml?label=Build%20all)](https://github.com/OrcaSlicer/OrcaSlicer/actions/workflows/build_all.yml)
 

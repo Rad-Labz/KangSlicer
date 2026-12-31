@@ -234,7 +234,7 @@ private:
         dc.SetBackground(wxBrush(GetParent() ? GetParent()->GetBackgroundColour() : *wxWHITE));
         dc.Clear();
  
-        wxColour textCol = StateColor::darkModeColorFor(m_hovered ? "#26A69A" : "#363636");
+        wxColour textCol = StateColor::darkModeColorFor(m_hovered ? "#FF5CB3" : "#363636");
  
         dc.SetTextForeground(textCol);
         dc.SetFont(m_font);
@@ -1020,6 +1020,9 @@ wxBoxSizer* PreferencesDialog::create_item_darkmode(wxString title,wxString tool
         app_config->set(param, checkbox->GetValue() ? "1" : "0");
         app_config->save();
         wxGetApp().Update_dark_mode_flag();
+#ifdef __linux__
+        wxGetApp().SetAppearance(checkbox->GetValue() ? wxApp::Appearance::Dark : wxApp::Appearance::Light);
+#endif
 
         //dark mode
 #ifdef _MSW_DARK_MODE
@@ -1705,7 +1708,7 @@ void PreferencesDialog::create_items()
     auto item_default_page     = create_item_combobox(_L("Default page"), _L("Set the page opened on startup."), "default_page", DefaultPage);
     g_sizer->Add(item_default_page);
 
-#ifdef _WIN32
+#ifndef __APPLE__
     auto item_darkmode         = create_item_darkmode(_L("Enable dark Mode"), "", "dark_color_mode");
     g_sizer->Add(item_darkmode);
 #endif

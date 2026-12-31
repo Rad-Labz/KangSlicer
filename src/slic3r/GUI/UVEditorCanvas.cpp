@@ -1907,7 +1907,7 @@ private:
         wxAutoBufferedPaintDC dc(this);
         const PaneColors c    = PaneColors::current();
         const wxRect     r    = GetClientRect();
-        const wxColour   teal(0x00, 0x96, 0x88);
+        const wxColour   teal(0xFF, 0x2D, 0x9B);
         const bool       enabled = usable();
 
         wxColour fill = c.bg, border = c.frame, text = c.ink;

@@ -19,7 +19,7 @@
 LabeledStaticBox::LabeledStaticBox()
     : state_handler(this)
 {
-    m_radius       = 3;
+    m_radius       = 14;
     m_border_width = 1;
     m_font         = Label::Head_14;
     text_color = StateColor(
@@ -195,10 +195,10 @@ void LabeledStaticBox::DrawBorderAndLabel(wxDC& dc)
         dc.SetFont(m_font);
         dc.SetPen(*wxTRANSPARENT_PEN);
         dc.SetBrush(wxBrush(background_color.colorForStates(0)));
-        dc.DrawRectangle(wxRect(7 * m_scale,0 , m_label_width + 7 * m_scale, m_label_height)); // text background
+        dc.DrawRectangle(wxRect(15 * m_scale,0 , m_label_width + 7 * m_scale, m_label_height)); // text background
         // NEEDFIX if text lenght > client size 
         dc.SetTextForeground(text_color.colorForStates(state_handler.states()));
-        dc.DrawText(m_label, wxPoint(10 * m_scale, 0));
+        dc.DrawText(m_label, wxPoint(18 * m_scale, 0));
     }
 }
 

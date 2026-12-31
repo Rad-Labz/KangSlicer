@@ -43,8 +43,8 @@ END_EVENT_TABLE()
 Button::Button() : paddingSize(10, 8)
 {
     background_color = StateColor(std::make_pair(0xF0F0F1, (int) StateColor::Disabled),
-                                  std::make_pair(0x52c7b8, (int) StateColor::Hovered | StateColor::Checked),
-                                  std::make_pair(0x009688, (int) StateColor::Checked),
+                                  std::make_pair(0xFF8FCA, (int) StateColor::Hovered | StateColor::Checked),
+                                  std::make_pair(0xFF2D9B, (int) StateColor::Checked),
                                   std::make_pair(*wxLIGHT_GREY, (int) StateColor::Hovered),
                                   std::make_pair(*wxWHITE, (int) StateColor::Normal));
     text_color = StateColor(std::make_pair(*wxLIGHT_GREY, (int) StateColor::Disabled), std::make_pair(*wxBLACK, (int) StateColor::Normal));
@@ -192,9 +192,9 @@ void Button::SetVertical(bool vertical)
 
 //                           Background                                             Foreground                       Border on focus
 // Button Colors             0-Disabled 1-Pressed  2-Hover    3-Normal   4-Enabled  5-Disabled 6-Normal   7-Hover    8-Dark     9-Light
-wxString btn_regular[10]  = {"#DFDFDF", "#DFDFDF", "#D4D4D4", "#DFDFDF", "#DFDFDF", "#6B6A6A", "#262E30", "#262E30", "#009688", "#009688"};
-wxString btn_confirm[10]  = {"#DFDFDF", "#009688", "#26A69A", "#009688", "#009688", "#6B6A6A", "#FEFEFE", "#FEFEFE", "#22bfb0", "#00FFD4"};
-wxString btn_alert[10]    = {"#DFDFDF", "#DFDFDF", "#E14747", "#DFDFDF", "#DFDFDF", "#6B6A6A", "#262E30", "#FFFFFD", "#009688", "#009688"};
+wxString btn_regular[10]  = {"#DFDFDF", "#DFDFDF", "#D4D4D4", "#DFDFDF", "#DFDFDF", "#6B6A6A", "#262E30", "#262E30", "#FF2D9B", "#FF2D9B"};
+wxString btn_confirm[10]  = {"#DFDFDF", "#FF2D9B", "#FF5CB3", "#FF2D9B", "#FF2D9B", "#6B6A6A", "#18000D", "#18000D", "#FFFFFE", "#7A0F4A"};
+wxString btn_alert[10]    = {"#DFDFDF", "#DFDFDF", "#E14747", "#DFDFDF", "#DFDFDF", "#6B6A6A", "#262E30", "#FFFFFD", "#FF2D9B", "#FF2D9B"};
 wxString btn_disabled[10] = {"#DFDFDF", "#DFDFDF", "#DFDFDF", "#DFDFDF", "#DFDFDF", "#6B6A6A", "#6B6A6A", "#262E30", "#DFDFDF", "#DFDFDF"};
 
 void Button::SetStyle(const ButtonStyle style, const ButtonType type)
@@ -211,18 +211,18 @@ void Button::SetStyle(const ButtonStyle style, const ButtonType type)
     } else if (type == ButtonType::Choice) {
         this->SetMinSize(FromDIP(wxSize(100, 32)));
         this->SetPaddingSize(FromDIP(wxSize(12, 8)));
-        this->SetCornerRadius(this->FromDIP(4));
+        this->SetCornerRadius(this->FromDIP(16));
         this->SetFont(Label::Body_14);
     } else if (type == ButtonType::Parameter) {
         this->SetMinSize(FromDIP(wxSize(120, 26)));
         this->SetSize(FromDIP(wxSize(120, 26)));
-        this->SetCornerRadius(this->FromDIP(4));
+        this->SetCornerRadius(this->FromDIP(13));
         this->SetFont(Label::Body_14);
     } else if (type == ButtonType::Icon) {
         this->SetPaddingSize(FromDIP(wxSize(5, 5)));
         this->SetMinSize(FromDIP(wxSize(26, 26)));
         this->SetSize(FromDIP(wxSize(26, 26)));
-        this->SetCornerRadius(this->FromDIP(4));
+        this->SetCornerRadius(this->FromDIP(9));
     } else if (type == ButtonType::Circle) {
         this->SetPaddingSize(FromDIP(wxSize(6, 6)));
         this->SetMinSize(FromDIP(wxSize(25, 25)));
@@ -232,7 +232,7 @@ void Button::SetStyle(const ButtonStyle style, const ButtonType type)
     } else if (type == ButtonType::Expanded) {
         this->SetMinSize(FromDIP(wxSize(-1, 32)));
         this->SetPaddingSize(FromDIP(wxSize(12, 8)));
-        this->SetCornerRadius(this->FromDIP(4));
+        this->SetCornerRadius(this->FromDIP(16));
         this->SetFont(Label::Body_14);
     }
 

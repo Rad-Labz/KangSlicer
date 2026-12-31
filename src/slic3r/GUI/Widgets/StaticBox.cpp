@@ -5,6 +5,7 @@
 #include <wx/checklst.h>
 #include <wx/colour.h>
 #include <wx/dc.h>
+#include <algorithm>
 #include <cmath>
 #include <wx/dcclient.h>
 #include <wx/dcgraph.h>
@@ -32,7 +33,7 @@ END_EVENT_TABLE()
 
 StaticBox::StaticBox()
     : state_handler(this)
-    , radius(8)
+    , radius(14)
 {
     border_color = StateColor(
         std::make_pair(0xF0F0F1, (int) StateColor::Disabled),
@@ -244,7 +245,8 @@ void StaticBox::doRender(wxDC& dc)
                 dc.DrawRectangle(rc);
             }
             else {
-                dc.DrawRoundedRectangle(rc, radius - border_width);
+                // Never rounder than a pill, whatever radius a small box inherits.
+                dc.DrawRoundedRectangle(rc, std::max(0., std::min(radius - border_width, std::min(rc.width, rc.height) / 2.)));
             }
         }
     }
