@@ -14,7 +14,7 @@ namespace Slic3r { namespace GUI {
 HyperLink::HyperLink(wxWindow* parent, const wxString& label, const wxString& url, long style)
     : wxStaticText(parent, wxID_ANY, label)
     , m_url(url)
-    , m_normalColor(wxColour("#009687")) // used slightly different color otherwise automatically uses ColorForDark that not visible enough
+    , m_normalColor(wxColour("#FF2D9B"))
     , m_hoverColor(wxColour("#FF5CB3"))
 {
     SetForegroundColour(m_normalColor);

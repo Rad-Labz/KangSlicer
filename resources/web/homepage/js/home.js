@@ -287,6 +287,7 @@ function GotoLibrary() {
 }
 
 function OnLibrarySearch(event) {
+  event.stopPropagation();  /*----the page swallows every key that reaches the document----*/
   if (event.key !== "Enter") return;
   let strWords = $("#LibrarySearchInput").val().trim();
   if (strWords != "") GotoBambuPage("online", "/search?keyword=" + encodeURIComponent(strWords) + "&from_studio_home=true");
@@ -517,7 +518,7 @@ function ShowRecentFileList( pList )
 	}
 	
 	$("#FileList").html(strHtml);	
-	m_RecentFiles=pList.slice(0,12);
+	m_RecentFiles=Array.isArray(pList) ? pList.slice(0,12) : [];   // no projects arrive as an empty string
 	ShowLibraryRecent();
 	TranslatePage();   // translate the data-i18n attributes on the freshly inserted cards
 	

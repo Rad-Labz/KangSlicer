@@ -177,7 +177,7 @@ wxBitmap & HMSNotifyItem::get_notify_bitmap()
 HMSPanel::HMSPanel(wxWindow *parent, wxWindowID id, const wxPoint &pos, const wxSize &size, long style)
     :wxPanel(parent, id, pos, size, style)
 {
-    this->SetBackgroundColour(wxColour(238, 238, 238));
+    this->SetBackgroundColour(*wxWHITE);
 
     auto m_main_sizer = new wxBoxSizer(wxVERTICAL);
 

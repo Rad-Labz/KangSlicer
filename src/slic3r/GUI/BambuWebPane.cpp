@@ -23,6 +23,10 @@
 #include <wx/uri.h>
 #include <wx/webview.h>
 
+#ifdef __WXGTK__
+#include <gtk/gtk.h>
+#endif
+
 using json = nlohmann::json;
 
 namespace Slic3r { namespace GUI {
@@ -148,9 +152,22 @@ BambuWebPane::BambuWebPane(wxWindow *parent, const wxString &start_url)
     m_browser->Bind(wxEVT_WEBVIEW_TITLE_CHANGED, [](wxWebViewEvent &) {});
     m_browser->Bind(wxEVT_WEBVIEW_ERROR, [this](wxWebViewEvent &evt) {
         BOOST_LOG_TRIVIAL(warning) << "MakerWorld: error " << evt.GetInt() << " " << WebView::RedactUrl(evt.GetURL()).ToUTF8().data();
-        if (evt.GetInt() == wxWEBVIEW_NAV_ERR_CONNECTION)
+        // WebView2 also calls it an aborted connection when the next page or a download takes over.
+        if (evt.GetInt() == wxWEBVIEW_NAV_ERR_CONNECTION && !evt.GetString().EndsWith("CONNECTION_ABORTED"))
             show_error(true);
     });
+#ifdef __WXGTK__
+    // wxWidgets does not tell a missing connection from a cancelled load here, so ask WebKit itself.
+    // TRUE keeps its own error page away.
+    gboolean (*load_failed)(void *, int, const char *, GError *, gpointer) = [](void *, int, const char *, GError *error, gpointer pane) -> gboolean {
+        const bool offline = error->domain == G_RESOLVER_ERROR || (error->domain == G_IO_ERROR && error->code != G_IO_ERROR_CANCELLED);
+        if (offline)
+            static_cast<BambuWebPane *>(pane)->show_error(true);
+        return offline;
+    };
+    if (void *view = m_browser->GetNativeBackend())
+        g_signal_connect(view, "load-failed", G_CALLBACK(load_failed), this);
+#endif
     m_browser->Bind(wxEVT_WEBVIEW_NEWWINDOW, [](wxWebViewEvent &evt) {
         const wxString url = evt.GetURL();
         evt.Veto();
@@ -276,6 +293,11 @@ void BambuWebPane::on_navigated(wxWebViewEvent &evt)
     // Going back ends at the first page, not at the empty one the view started with.
     if (evt.GetURL() == "about:blank" && m_browser->CanGoForward())
         m_browser->GoForward();
+#ifdef _WIN32
+    // Sent only for a page that did load.
+    else if (evt.GetURL() != "about:blank")
+        show_error(false);
+#endif
 }
 
 // What MakerWorld may ask for; the names are those of Bambu Studio.
