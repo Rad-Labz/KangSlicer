@@ -441,6 +441,13 @@ public:
     TextInput* add_text(const wxString& label, const std::string& value)
     {
         auto* input = new TextInput(this, from_u8(value), "", "", wxDefaultPosition, FromDIP(wxSize(260, 26)));
+        // Enter confirms from a text field only: elsewhere it may be meant for Cancel.
+        input->GetTextCtrl()->Bind(wxEVT_KEY_DOWN, [this](wxKeyEvent& evt) {
+            if (evt.GetKeyCode() == WXK_RETURN || evt.GetKeyCode() == WXK_NUMPAD_ENTER)
+                EndModal(wxID_OK);
+            else
+                evt.Skip();
+        });
         add_row(label, input);
         return input;
     }
