@@ -73,6 +73,7 @@ private:
     std::string                         m_layout_key;
     std::shared_ptr<int>                m_alive{std::make_shared<int>(0)};
     unsigned                            m_generation{0}; // counts printer selections
+    wxLongLong                          m_start_until{0}; // a print was started and must show up by then
     wxTimer                             m_timer;
 
     ComboBox*         m_printer_list{nullptr};

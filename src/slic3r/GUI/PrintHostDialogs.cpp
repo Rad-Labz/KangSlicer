@@ -855,7 +855,8 @@ void FlashforgePrintHostSendDialog::init()
         return validate_before_close();
     };
 
-    auto* btn_ok = add_button(wxID_OK, true, _L("Upload"));
+    // Not just "Upload", which is easily taken for the button that prints.
+    auto* btn_ok = add_button(wxID_OK, true, _L("Upload only"));
     btn_ok->Bind(wxEVT_BUTTON, [this, validate_path](wxCommandEvent&) {
         if (validate_path(txt_filename->GetValue())) {
             post_upload_action = PrintHostPostUploadAction::None;

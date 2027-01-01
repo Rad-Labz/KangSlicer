@@ -78,12 +78,15 @@ struct Status
     bool needs_plate_clearing() const;
     // Nothing is running, so the axes may be moved and a print started.
     bool idle() const;
+    // Not working on a job. Some time after a start command this means that the print did not begin.
+    bool waiting() const;
 };
 
 struct FileTool
 {
     int         tool_id{0};            // 0-based
     std::string material_name, material_color;
+    int         slot_id{0};            // 1-based slot the file was sent for, 0: not reported
 };
 
 struct File
@@ -106,6 +109,11 @@ struct Mapping
 bool check_reply(const std::string& body, std::string& error);
 bool parse_status(const std::string& body, Status& status, std::string& error);
 bool parse_files(const std::string& body, std::vector<File>& files, std::string& error);
+
+// The printer answers "Success" to a start command whether or not it then prints. How long to watch
+// its status for a start, and what to tell the user, translated, when there was none.
+constexpr int START_TIMEOUT_S = 60;
+std::string   not_started(const Status& status);
 
 // Request bodies. Values are limited to what the model accepts, and only the named value is changed.
 std::string credentials(const Printer& printer);

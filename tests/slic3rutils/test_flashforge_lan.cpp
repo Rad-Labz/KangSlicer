@@ -124,12 +124,13 @@ TEST_CASE("Flashforge files come with details where the firmware has them", "[Fl
     std::vector<File> files;
     std::string       error;
     REQUIRE(parse_files(R"({"code":0,"gcodeList":["a.3mf"],"gcodeListDetail":[{"gcodeFileName":"a.3mf","printingTime":90,
-        "useMatlStation":true,"gcodeToolDatas":[{"toolId":1,"materialName":"PLA","materialColor":"#FF0000"}]}]})", files, error));
+        "useMatlStation":true,"gcodeToolDatas":[{"toolId":1,"materialName":"PLA","materialColor":"#FF0000","slotId":3}]}]})", files, error));
     REQUIRE(files.size() == 1);
     CHECK(files[0].printing_time_s == 90);
     CHECK(files[0].use_material_station);
     REQUIRE(files[0].tools.size() == 1);
     CHECK(files[0].tools[0].tool_id == 1);
+    CHECK(files[0].tools[0].slot_id == 3);
 
     REQUIRE(parse_files(R"({"code":0,"gcodeList":["a.gcode",5,"b.gcode"]})", files, error));
     CHECK(files.size() == 2);
@@ -144,6 +145,17 @@ TEST_CASE("Flashforge print request maps tools to slots", "[Flashforge]")
     CHECK(body["materialMappings"][0] == json{{"toolId", 1}, {"slotId", 3}, {"materialName", "PLA"},
                                               {"toolMaterialColor", "#FF0000"}, {"slotMaterialColor", "#00FF00"}});
     CHECK(json::parse(print_file(printer, "a.gcode", false, {}))["useMatlStation"] == false);
+}
+
+TEST_CASE("Flashforge printer that stays idle after a start command did not start", "[Flashforge]")
+{
+    const auto [state, waiting] = GENERATE(table<std::string, bool>({{"ready", true}, {"completed", true}, {"cancel", true}, {"error", true},
+                                                                     {"busy", false}, {"heating", false}, {"calibrate_doing", false}, {"printing", false}}));
+    Status      status;
+    std::string error;
+    REQUIRE(parse_status(R"({"code":0,"detail":{"status":")" + state + R"(","errorCode":"E0042"}})", status, error));
+    CHECK(status.waiting() == waiting);
+    CHECK_THAT(not_started(status), Catch::Matchers::ContainsSubstring("E0042"));
 }
 
 TEST_CASE("Flashforge camera is only opened on the printer itself", "[Flashforge]")

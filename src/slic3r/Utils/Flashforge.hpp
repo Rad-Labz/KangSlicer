@@ -68,6 +68,8 @@ private:
     Slic3r::Utils::SerialMessage saveFileCommand         = {"~M29\r\n",Slic3r::Utils::Command};
     bool upload_local_api(PrintHostUpload upload_data, ProgressFn progress_fn, ErrorFn error_fn) const;
     bool test_local_api(wxString& msg) const;
+    // Watches the printer after a start command. False, with a message, if it stays idle.
+    bool wait_for_start(wxString& msg) const;
     bool request_local_api_json(const std::string& path, const std::string& body, std::string& response_body, wxString& error_msg) const;
     std::string make_http_url(const std::string& path) const;
     std::string extract_host_name() const;

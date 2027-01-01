@@ -146,6 +146,17 @@ bool Status::job_active() const
 }
 bool Status::needs_plate_clearing() const { return state == "completed" || state == "cancel"; }
 bool Status::idle() const { return state == "ready"; }
+bool Status::waiting() const { return idle() || needs_plate_clearing() || state == "error"; }
+
+std::string not_started(const Status& status)
+{
+    std::string text = (boost::format(_u8L("The printer accepted the file, but did not start to print within %1% seconds.")) % START_TIMEOUT_S).str();
+    if (!status.error_code.empty())
+        text += "\n\n" + _u8L("Error") + ": " + status.error_code;
+    if (status.needs_plate_clearing())
+        text += "\n\n" + _u8L("It still waits for the last print to be removed. Empty the plate, then press \"Plate is empty\" in the FlashForge tab.");
+    return text + "\n\n" + _u8L("Look for a message on the printer's screen. The file is stored on the printer, so you can start it from the FlashForge tab.");
+}
 
 bool check_reply(const std::string& body, std::string& error)
 {
@@ -253,7 +264,7 @@ bool parse_files(const std::string& body, std::vector<File>& files, std::string&
             if (const auto tools = entry.find("gcodeToolDatas"); tools != entry.end() && tools->is_array())
                 for (const json& tool : *tools)
                     if (tool.is_object())
-                        file.tools.push_back({integer(tool, "toolId"), text(tool, "materialName"), text(tool, "materialColor")});
+                        file.tools.push_back({integer(tool, "toolId"), text(tool, "materialName"), text(tool, "materialColor"), integer(tool, "slotId")});
             files.push_back(std::move(file));
         }
     }

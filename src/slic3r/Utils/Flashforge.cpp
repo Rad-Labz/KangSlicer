@@ -44,6 +44,7 @@
 #include <curl/curl.h>
 #include <nlohmann/json.hpp>
 
+#include "FlashforgeLan.hpp"
 #include "PrintHost.hpp"
 #include "libslic3r/PrintConfig.hpp"
 #include "slic3r/GUI/GUI.hpp"
@@ -666,7 +667,37 @@ bool Flashforge::upload_local_api(PrintHostUpload upload_data, ProgressFn progre
         })
         .perform_sync();
 
+    if (wxString msg; res && upload_data.post_action == PrintHostPostUploadAction::StartPrint && !wait_for_start(msg)) {
+        BOOST_LOG_TRIVIAL(error) << "[Flashforge HTTP] the print did not start";
+        error_fn(msg);
+        res = false;
+    }
     return res;
+}
+
+bool Flashforge::wait_for_start(wxString& msg) const
+{
+    const std::string     request = json{{"serialNumber", m_serial_number}, {"checkCode", m_check_code}}.dump();
+    const auto            end     = std::chrono::steady_clock::now() + std::chrono::seconds(FlashforgeLan::START_TIMEOUT_S);
+    FlashforgeLan::Status last;
+    bool                  answered = false;
+    while (std::chrono::steady_clock::now() < end) {
+        std::this_thread::sleep_for(std::chrono::seconds(3));
+        FlashforgeLan::Status status;
+        std::string           body, error;
+        wxString              ignored;
+        if (!request_local_api_json("detail", request, body, ignored) || !FlashforgeLan::parse_status(body, status, error))
+            continue;
+        if (!status.waiting())
+            return true;
+        answered = true;
+        last     = std::move(status);
+    }
+    // Without a single answer nothing is known, and the printer did accept the file.
+    if (!answered)
+        return true;
+    msg = GUI::from_u8(FlashforgeLan::not_started(last));
+    return false;
 }
 
 bool Flashforge::request_local_api_json(const std::string& path, const std::string& body, std::string& response_body, wxString& error_msg) const

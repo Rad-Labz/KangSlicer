@@ -300,6 +300,15 @@ public:
             ReleaseMouse();
     }
 
+    // Shows `note` in place of the value, such as when the value means nothing. Empty: the value.
+    void set_note(const wxString& note)
+    {
+        if (note == m_note)
+            return;
+        m_note = note;
+        Refresh();
+    }
+
     // The printer reports the old value for a moment after a change.
     void set(int value)
     {
@@ -314,7 +323,7 @@ protected:
     {
         const wxRect line(0, 0, size.x, FromDIP(22));
         text(dc, m_name, Label::Body_14, TEXT, line, wxALIGN_LEFT | wxALIGN_CENTER_VERTICAL);
-        text(dc, wxString::Format("%d %%", m_value), Label::Head_14, ACCENT, line, wxALIGN_RIGHT | wxALIGN_CENTER_VERTICAL);
+        text(dc, m_note.empty() || HasCapture() ? wxString::Format("%d %%", m_value) : m_note, Label::Head_14, m_note.empty() || HasCapture() ? ACCENT : DIMMED, line, wxALIGN_RIGHT | wxALIGN_CENTER_VERTICAL);
         const int    knob = FromDIP(9), y = size.y - knob - FromDIP(3), bar = FromDIP(8);
         const double part = std::clamp(double(m_value - m_min) / (m_max - m_min), 0., 1.);
         const int    x    = knob + int(part * (size.x - 2 * knob));
@@ -337,7 +346,7 @@ private:
         }
     }
 
-    wxString                 m_name;
+    wxString                 m_name, m_note;
     int                      m_min, m_max, m_value, m_before{0};
     std::function<void(int)> m_apply;
     wxLongLong               m_sent_at{0};
@@ -673,6 +682,7 @@ bool FlashforgeDevicePage::Show(bool show)
             refresh_files();
     } else if (!show) {
         m_timer.Stop();
+        m_start_until = 0;
         stop_camera();
     }
     return changed;
@@ -765,6 +775,7 @@ void FlashforgeDevicePage::select_printer(const std::string& serial_number)
     m_online  = false;
     m_polling = false;
     m_failed_polls = 0;
+    m_start_until  = 0;
     m_files.clear();
     m_file_list->set({});
     stop_camera();
@@ -919,9 +930,16 @@ void FlashforgeDevicePage::poll()
                 m_failed_polls = 0;
                 m_online       = true;
                 m_status  = std::move(status);
-                set_message(state_text(m_status.state), m_status.state == "error");
+                if (!m_status.waiting())
+                    m_start_until = 0;
+                const bool no_start = m_start_until != 0 && wxGetUTCTimeMillis() > m_start_until;
+                if (no_start)
+                    m_start_until = 0;
+                set_message(m_start_until != 0 ? _L("Starting...") : state_text(m_status.state), m_status.state == "error");
                 rebuild_controls();
                 update_values();
+                if (no_start)
+                    show_error(this, from_u8(Lan::not_started(m_status)));
             },
             failed);
 }
@@ -974,6 +992,7 @@ void FlashforgeDevicePage::print_selected_file()
 
     FormDialog dlg(this, _L("Print from the printer"));
     auto*      level = new CheckBox(&dlg);
+    level->SetValue(true);
     dlg.add_row(_L("Level the bed before printing"), level);
     std::vector<ComboBox*> choices;
     if (map_slots)
@@ -996,6 +1015,9 @@ void FlashforgeDevicePage::print_selected_file()
     wxString note = from_u8(file.name) + "\n\n" + _L("Make sure the build plate is empty before you start.");
     if (file.tools.empty() && Lan::capabilities(m_status.model).nozzle_array)
         note += "\n\n" + _L("This printer does not report a stored file's filaments. Filament 1 prints from slot 1, filament 2 from slot 2, and so on.");
+    for (const Lan::FileTool& tool : file.tools)
+        if (map_slots && tool.slot_id > 0 && std::none_of(loaded.begin(), loaded.end(), [&](const auto& slot) { return slot.slot_id == tool.slot_id; }))
+            note += "\n\n" + wxString::Format(_L("Filament %d was meant for slot %d, which is empty. Check the slot chosen for it below."), tool.tool_id + 1, tool.slot_id);
     if (!dlg.run(note))
         return;
     if (generation != m_generation)
@@ -1014,7 +1036,9 @@ void FlashforgeDevicePage::print_selected_file()
     request("printGcode", Lan::print_file(target, file.name, level->GetValue(), mappings),
             [this](const std::string& reply) {
                 std::string error;
-                if (!Lan::check_reply(reply, error))
+                if (Lan::check_reply(reply, error))
+                    m_start_until = wxGetUTCTimeMillis() + 1000 * Lan::START_TIMEOUT_S;
+                else
                     show_error(this, from_u8(error));
                 poll();
             },
@@ -1113,17 +1137,23 @@ void FlashforgeDevicePage::rebuild_controls()
     }
 
     auto* tuning     = add_card(_L("Controls"));
-    auto  add_slider = [&](const wxString& name, int min, int max, std::function<int()> value, std::function<void(int)> apply) {
+    // An idle printer reports 0 for all of these. That is no setting: the sliced file brings its own.
+    auto  add_slider = [&](const wxString& name, int min, int max, bool only_printing, std::function<int()> value, std::function<void(int)> apply) {
         auto* slider = new PillSlider(tuning, name, min, max, std::move(apply));
         tuning->body->Add(slider, 0, wxEXPAND | wxBOTTOM, gap);
-        m_updaters.push_back([=] { slider->set(value()); });
+        m_updaters.push_back([=] {
+            const bool active = m_status.job_active();
+            slider->set(value());
+            slider->set_note(active ? wxString() : only_printing ? _L("Set by the file") : value() == 0 ? _L("Off") : wxString());
+            slider->Enable(active || !only_printing);
+        });
     };
     auto fan = [caps](int value) { return int(std::lround(100. * value / caps.fan_scale)); };
-    add_slider(_L("Speed"), 10, 150, [=] { return m_status.speed_percent; }, [=](int v) { send([&](const auto& p) { return Lan::set_speed(p, v); }); });
-    add_slider(_L("Part cooling fan"), 0, 100, [=] { return fan(m_status.cooling_fan); },
+    add_slider(_L("Speed"), 10, 150, true, [=] { return m_status.speed_percent; }, [=](int v) { send([&](const auto& p) { return Lan::set_speed(p, v); }); });
+    add_slider(_L("Part cooling fan"), 0, 100, false, [=] { return fan(m_status.cooling_fan); },
                [=](int v) { send([&](const auto& p) { return Lan::set_cooling_fan(p, model, v); }); });
     if (caps.chamber_fan)
-        add_slider(_L("Chamber fan"), 0, 100, [=] { return fan(m_status.chamber_fan); },
+        add_slider(_L("Chamber fan"), 0, 100, false, [=] { return fan(m_status.chamber_fan); },
                    [=](int v) { send([&](const auto& p) { return Lan::set_chamber_fan(p, model, v); }); });
 
     // Z offset in steps, so that no mistyped number drives the nozzle into the plate.
@@ -1139,7 +1169,11 @@ void FlashforgeDevicePage::rebuild_controls()
     z_row->Add(z_up);
     tuning->body->Add(z_row, 0, wxEXPAND | wxTOP | wxBOTTOM, gap);
     m_updaters.push_back([=] {
-        z_live->SetLabel(wxString::Format("%.3f mm", m_status.z_offset));
+        const wxString z = m_status.job_active() || m_status.z_offset != 0 ? wxString::Format("%.3f mm", m_status.z_offset) : _L("Adjust while printing");
+        if (z_live->GetLabel() != z) {
+            z_live->SetLabel(z);
+            tuning->Layout();
+        }
         z_down->Enable(m_status.can_pause());
         z_up->Enable(m_status.can_pause());
     });
@@ -1248,7 +1282,7 @@ void FlashforgeDevicePage::update_values()
     m_pause->SetLabel(m_status.can_resume() ? _L("Resume") : _L("Pause"));
     m_stop->Enable(m_online && m_status.job_active());
     m_clear_plate->Enable(m_online && m_status.needs_plate_clearing());
-    m_print_file->Enable(m_online && m_status.idle() && m_file_list->GetSelection() != wxNOT_FOUND);
+    m_print_file->Enable(m_online && m_status.idle() && m_start_until == 0 && m_file_list->GetSelection() != wxNOT_FOUND);
     const auto* printer = current();
     // Models without a camera, such as the AD5X, get no empty card.
     const bool camera = has_printer && (m_camera != nullptr || !m_online || !m_status.camera_url.empty());
