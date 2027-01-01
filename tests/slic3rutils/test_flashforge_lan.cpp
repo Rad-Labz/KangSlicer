@@ -158,11 +158,11 @@ TEST_CASE("Flashforge printer that stays idle after a start command did not star
     CHECK_THAT(not_started(status), Catch::Matchers::ContainsSubstring("E0042"));
 }
 
-TEST_CASE("Flashforge printer with an unconfirmed finished print says how to go on", "[Flashforge]")
+TEST_CASE("Flashforge printer that refuses a print as busy points to its display", "[Flashforge]")
 {
     std::string error;
     CHECK_FALSE(check_reply(R"({"code":2,"message":"Printer is busy"})", error));
-    CHECK_THAT(error, Catch::Matchers::ContainsSubstring("Plate is empty"));
+    CHECK_THAT(error, Catch::Matchers::ContainsSubstring("Check the display"));
 }
 
 TEST_CASE("Flashforge camera is only opened on the printer itself", "[Flashforge]")
