@@ -170,7 +170,11 @@ bool check_reply(const std::string& body, std::string& error)
     case 0: return true;
     case -2: error = _u8L("LAN mode is off. Turn it on in the printer's network settings."); return false;
     case 1: error = _u8L("The printer refused the serial number or the access code."); return false;
-    case 2: error = _u8L("The printer is busy."); return false;
+    // Also the answer to a new print while the message about the finished one is still open.
+    case 2:
+        error = _u8L("The printer is busy.") + "\n\n" +
+                _u8L("If its last print is finished, empty the plate and close the message on the printer's screen, or press \"Plate is empty\" in the FlashForge tab. Then send the file again.");
+        return false;
     default: break;
     }
     std::string message = text(reply, "message");

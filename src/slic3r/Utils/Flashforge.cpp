@@ -167,36 +167,11 @@ bool try_parse_json_int(const json& value, int& out)
 
 bool validate_local_api_response(const std::string& response_body, wxString& error_msg)
 {
-    const auto parsed = json::parse(response_body, nullptr, false, true);
-    if (parsed.is_discarded() || !parsed.is_object()) {
-        error_msg = _(L("Flashforge returned an invalid JSON response."));
-        return false;
-    }
-
-    int  result_code = 0;
-    bool has_code    = false;
-
-    if (parsed.contains("code"))
-        has_code = try_parse_json_int(parsed["code"], result_code);
-    if (!has_code && parsed.contains("err"))
-        has_code = try_parse_json_int(parsed["err"], result_code);
-
-    if (has_code && result_code != 0) {
-        std::string message;
-        if (parsed.contains("message") && parsed["message"].is_string())
-            message = parsed["message"].get<std::string>();
-        else if (parsed.contains("msg") && parsed["msg"].is_string())
-            message = parsed["msg"].get<std::string>();
-
-        if (message.empty())
-            message = _u8L("Request failed");
-
-        // TRN %1% is the error code returned by the printer, %2% its error message.
-        error_msg = GUI::from_u8((boost::format(_u8L("Flashforge local API error %1%: %2%")) % result_code % message).str());
-        return false;
-    }
-
-    return true;
+    std::string error;
+    if (FlashforgeLan::check_reply(response_body, error))
+        return true;
+    error_msg = GUI::from_u8(error);
+    return false;
 }
 
 std::string sanitize_flashforge_filename(const std::string& filename, const std::string& fallback_extension = {}, bool local_api = false)

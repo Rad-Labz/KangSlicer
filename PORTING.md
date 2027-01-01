@@ -21,7 +21,9 @@ under another name. Check before porting.
 
 On a real Creator 5 (2026-12-30), connecting, the light, the camera, and heating the bed and one nozzle work, as
 reported by the person at the printer. A multi-colour print sent to it finished without a fault. Pausing, resuming,
-stopping and everything on the AD5X are not tested on a printer. The protocol comes from community documentation
+stopping and the other controls on the AD5X are not tested on a printer. On a real AD5X (firmware 3.1.9-1.1.1) "Upload and Print" works
+with one and with two colours from the material station, and its status is read correctly. It answers "Printer is busy" to a
+new print until the message about the finished one is closed. The protocol comes from community documentation
 (`Parallel-7/flashforge-api-docs`); the value range of the AD5X fans (0-255) has a single source.
 
 On a real P1S (2026-12-31), the camera, the temperatures and the AMS show up over LAN, and the person at the printer
