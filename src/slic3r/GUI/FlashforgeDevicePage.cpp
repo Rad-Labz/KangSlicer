@@ -1169,7 +1169,7 @@ void FlashforgeDevicePage::rebuild_controls()
     z_row->Add(z_up);
     tuning->body->Add(z_row, 0, wxEXPAND | wxTOP | wxBOTTOM, gap);
     m_updaters.push_back([=] {
-        const wxString z = m_status.job_active() || m_status.z_offset != 0 ? wxString::Format("%.3f mm", m_status.z_offset) : _L("Adjust while printing");
+        const wxString z = m_status.job_active() || m_status.z_offset != 0 ? wxString::Format("%.3f mm", m_status.z_offset) : wxString::FromUTF8("–");
         if (z_live->GetLabel() != z) {
             z_live->SetLabel(z);
             tuning->Layout();
